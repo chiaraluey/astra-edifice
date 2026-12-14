@@ -1,7 +1,7 @@
 import './styles.css';
 import { ArchitectureScene } from './architectureScene.js';
 import { AudioEngine } from './audioEngine.js';
-import { DEMO_TRACKS, PALETTES } from './astraScores.js';
+import { ARCHITECTURAL_STUDIES, MATERIALS, SOUNDSCAPES } from './astraScores.js';
 
 const canvasRoot = document.getElementById('canvas-root');
 const hudRoot = document.getElementById('hud-root');
@@ -9,467 +9,336 @@ const hudRoot = document.getElementById('hud-root');
 const scene = new ArchitectureScene(canvasRoot);
 const audio = new AudioEngine();
 
-// App state
 const state = {
-  autoDirect: true,
-  drawerOpen: false,
+  studioOpen: true,
   hudHidden: false,
-  started: false,
-  activeScore: DEMO_TRACKS[0].score,
-  activeCueIdx: -1,
   hasServerKey: false,
-  analyzing: false,
-  statusText: 'Drop any MP3/WAV to let GPT-6.3 Astra listen and choreograph the 3D architecture.',
+  busy: false,
+  status: 'Ready. Enter an architectural brief or attach audio to invoke GPT-6.3 Astra.',
   statusError: false,
-  recording: false,
-  uploadedFileName: null,
+  activeCues: SOUNDSCAPES[0].cues,
+  activeCueIdx: -1,
 };
 
-let mediaRecorder = null;
-let recordedChunks = [];
-
-function fmtTime(sec) {
-  const s = Math.max(0, Math.floor(sec || 0));
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return `${m}:${r.toString().padStart(2, '0')}`;
-}
-
-// Check backend health
 fetch('/api/health')
   .then((r) => r.json())
   .then((d) => {
     state.hasServerKey = Boolean(d.hasServerKey);
-    renderDrawerApiStatus();
+    syncStatus();
   })
   .catch(() => {});
 
-// Build HUD DOM once
 hudRoot.innerHTML = `
-  <div class="top-bar">
-    <div class="hud-panel brand-card">
-      <div class="brand-row">
-        <span class="brand-title">ASTRA // EDIFICE</span>
-        <span class="astra-badge">GPT-6.3 ASTRA</span>
+  <div class="top-header">
+    <div class="sheet title-block">
+      <div class="title-kicker">
+        <span>EDIFICE // ASTRA 6.3</span>
+        <span id="kicker-mat">ROMAN TRAVERTINE</span>
       </div>
-      <div class="live-cue">
-        <div class="live-cue-head">
-          <span class="cue-dot"></span>
-          <span id="live-cue-title">0:00 · FOUNDATION PULSE</span>
-        </div>
-        <div class="live-cue-note" id="live-cue-note">
-          Sub-bass extrudes outer brutalist piers while warm amber light-wells ignite.
-        </div>
+      <div class="title-heading" id="study-title">Study 01 — Reflecting Water Pavilion</div>
+      <div class="title-note" id="study-note">
+        A low cantilevered travertine roof floats above a shallow reflecting basin; vertical bronze louvers rotate to slice raking afternoon light.
+      </div>
+      <div class="telemetry-strip">
+        <span>SUN <strong id="tel-time">15:36</strong></span>
+        <span>ALT <strong id="tel-alt">42°</strong></span>
+        <span>SPAN <strong id="tel-span">6.7m</strong></span>
+        <span>SCALE <strong>1:200</strong></span>
       </div>
     </div>
 
-    <div class="top-controls">
-      <div class="hud-panel pill-group" id="world-pills">
-        <button class="btn active" data-world="metropolis">Metropolis</button>
-        <button class="btn" data-world="pavilion">Pavilion</button>
-        <button class="btn" data-world="citadel">Citadel</button>
+    <div class="top-nav">
+      <div class="sheet seg-group" id="study-tabs">
+        ${ARCHITECTURAL_STUDIES.map(
+          (s, i) =>
+            `<button class="seg-btn ${i === 0 ? 'active' : ''}" data-study="${s.id}">${s.label}</button>`
+        ).join('')}
       </div>
-      <div class="hud-panel pill-group">
-        <button class="btn active" id="btn-autocam">Auto-Cam</button>
-        <button class="btn" id="btn-record">Record Clip</button>
-        <button class="btn btn-accent" id="btn-director">Astra Director</button>
+      <div class="sheet seg-group" id="cam-tabs">
+        <button class="seg-btn active" data-cam="orbit">Perspective</button>
+        <button class="seg-btn" data-cam="elevation">Elevation</button>
+        <button class="seg-btn" data-cam="axon">Axon</button>
+        <button class="seg-btn" data-cam="auto">Auto</button>
+      </div>
+      <div class="sheet seg-group">
+        <button class="seg-btn active" id="btn-studio">Studio</button>
       </div>
     </div>
   </div>
 
-  <div class="start-overlay" id="start-overlay">
-    <button class="start-cta" id="start-cta">
-      <div class="start-cta-title">▶ IGNITE LIVING ARCHITECTURE</div>
-      <div class="start-cta-sub">Plays Solstice (124 BPM) · Drag to orbit · Drop any MP3/WAV</div>
-    </button>
-  </div>
-
-  <div class="hud-panel director-drawer" id="director-drawer">
-    <div class="drawer-title">
-      <span>Astra 6.3 Director</span>
-      <button class="btn active" id="btn-autodirect" style="padding:4px 9px;font-size:11px;">Auto-Direct: ON</button>
-    </div>
-    <div class="drawer-summary" id="drawer-summary"></div>
-    <div class="cue-list" id="cue-list"></div>
-    <div class="api-box">
-      <button class="btn btn-accent" id="btn-run-astra" style="justify-content:center;width:100%;">
-        ✦ Analyze Uploaded Audio with GPT-6.3 Astra
-      </button>
+  <aside class="sheet studio-sheet" id="studio-sheet">
+    <div class="section">
+      <div class="section-label">
+        <span>GPT-6.3 Astra Brief</span>
+        <span>v1/responses</span>
+      </div>
+      <textarea
+        id="brief-input"
+        class="brief-input"
+        placeholder="e.g. A serene Tadao Ando concrete water chapel at late afternoon with deep cantilevered shadows…"
+      ></textarea>
       <input
         type="password"
         id="api-key-input"
-        class="api-input"
-        placeholder="OpenAI API key (optional if server env set)"
+        class="key-input"
+        placeholder="OpenAI API key (sk-…) for live gpt-6.3-astra"
         autocomplete="off"
       />
-      <div class="status-msg" id="astra-status"></div>
-    </div>
-  </div>
-
-  <div class="hud-panel bottom-dock">
-    <div class="timeline-wrap">
-      <span class="time-label" id="time-cur">0:00</span>
-      <div class="timeline-track" id="timeline-track">
-        <div class="timeline-rail">
-          <div class="timeline-fill" id="timeline-fill"></div>
-        </div>
-        <div id="cue-markers"></div>
-      </div>
-      <span class="time-label" id="time-dur">1:02</span>
+      <button class="action-btn" id="btn-astra-design">Design with GPT-6.3 Astra</button>
+      <div class="status-line" id="status-line"></div>
     </div>
 
-    <div class="dock-row">
-      <div class="transport">
-        <button class="play-btn" id="btn-play" title="Play / Pause (Space)">▶</button>
-        <div class="track-pills" id="track-pills">
-          ${DEMO_TRACKS.map(
-            (t, idx) =>
-              `<button class="btn ${idx === 0 ? 'active' : ''}" data-track="${t.id}">${t.title}</button>`
-          ).join('')}
-          <button class="btn" id="btn-upload">Upload Audio</button>
-          <button class="btn" id="btn-mic">Live Mic</button>
-          <input type="file" id="file-input" accept="audio/*" style="display:none;" />
-        </div>
-      </div>
-
-      <div class="telemetry">
-        <div class="meter">
-          <span class="meter-label">SUB · PIERS</span>
-          <div class="meter-bar"><div class="meter-fill" id="m-sub"></div></div>
-        </div>
-        <div class="meter">
-          <span class="meter-label">BASS · RISE</span>
-          <div class="meter-bar"><div class="meter-fill" id="m-bass"></div></div>
-        </div>
-        <div class="meter">
-          <span class="meter-label">MID · VAULT</span>
-          <div class="meter-bar"><div class="meter-fill" id="m-mid"></div></div>
-        </div>
-        <div class="meter">
-          <span class="meter-label">HIGH · GLASS</span>
-          <div class="meter-bar"><div class="meter-fill" id="m-high"></div></div>
-        </div>
-
-        <div class="swatches" id="palette-swatches">
-          ${Object.values(PALETTES)
-            .map(
-              (p, i) =>
-                `<button class="swatch ${i === 0 ? 'active' : ''}" data-palette="${p.id}" title="${p.name}" style="background:linear-gradient(135deg, ${p.primary}, ${p.secondary})"></button>`
-            )
-            .join('')}
-        </div>
+    <div class="section">
+      <div class="section-label"><span>Materiality</span></div>
+      <div class="mat-list" id="mat-list">
+        ${Object.values(MATERIALS)
+          .map(
+            (m, idx) => `
+          <button class="mat-btn ${idx === 0 ? 'active' : ''}" data-mat="${m.id}">
+            <span class="mat-chip" style="background:${m.primaryStone}"></span>
+            <span>${m.name.split(' ')[1] || m.name}</span>
+          </button>`
+          )
+          .join('')}
       </div>
     </div>
+
+    <div class="section">
+      <div class="section-label"><span>Daylight & Tectonics</span></div>
+      <div class="slider-row">
+        <div class="slider-head"><span>SOLAR TIME</span><strong id="val-sun">15:36</strong></div>
+        <input type="range" id="sl-sun" min="6.5" max="18.8" step="0.1" value="15.6" />
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>CANTILEVER SPAN</span><strong id="val-cant">6.7m</strong></div>
+        <input type="range" id="sl-cant" min="0.72" max="1.38" step="0.02" value="1.05" />
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>LOUVER ANGLE</span><strong id="val-louver">24°</strong></div>
+        <input type="range" id="sl-louver" min="0" max="80" step="1" value="24" />
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">
+        <span>Acoustic Kinetics</span>
+        <span id="audio-label">IDLE</span>
+      </div>
+      <div class="row-inline">
+        <button class="action-btn secondary" id="btn-sound">Play Piano</button>
+        <button class="action-btn secondary" id="btn-upload">Attach Audio</button>
+        <input type="file" id="file-input" accept="audio/*" style="display:none;" />
+      </div>
+      <button class="action-btn secondary" id="btn-astra-audio" style="display:none;">
+        Choreograph Audio with Astra 6.3
+      </button>
+    </div>
+  </aside>
+
+  <div class="sheet scale-bar">
+    <span class="scale-rule"></span>
+    <span>10m</span>
+    <span>·</span>
+    <span>DRAG TO ORBIT · H: HIDE UI</span>
   </div>
 `;
 
-// Drop hint & hide-HUD subtle hint outside hudRoot
-const dropHint = document.createElement('div');
-dropHint.className = 'drop-hint';
-dropHint.textContent = 'DROP MP3 / WAV TO SCULPT 3D ARCHITECTURE';
-document.body.appendChild(dropHint);
-
-const hudHint = document.createElement('div');
-hudHint.className = 'hud-hint';
-hudHint.textContent = 'H: Toggle HUD · Space: Play/Pause · Drag: Orbit';
-document.body.appendChild(hudHint);
-
-// DOM refs
 const els = {
-  startOverlay: document.getElementById('start-overlay'),
-  startCta: document.getElementById('start-cta'),
-  btnPlay: document.getElementById('btn-play'),
-  worldPills: document.getElementById('world-pills'),
-  trackPills: document.getElementById('track-pills'),
-  btnUpload: document.getElementById('btn-upload'),
-  btnMic: document.getElementById('btn-mic'),
-  fileInput: document.getElementById('file-input'),
-  btnAutoCam: document.getElementById('btn-autocam'),
-  btnRecord: document.getElementById('btn-record'),
-  btnDirector: document.getElementById('btn-director'),
-  drawer: document.getElementById('director-drawer'),
-  btnAutoDirect: document.getElementById('btn-autodirect'),
-  drawerSummary: document.getElementById('drawer-summary'),
-  cueList: document.getElementById('cue-list'),
-  cueMarkers: document.getElementById('cue-markers'),
-  liveCueTitle: document.getElementById('live-cue-title'),
-  liveCueNote: document.getElementById('live-cue-note'),
-  timelineTrack: document.getElementById('timeline-track'),
-  timelineFill: document.getElementById('timeline-fill'),
-  timeCur: document.getElementById('time-cur'),
-  timeDur: document.getElementById('time-dur'),
-  swatches: document.getElementById('palette-swatches'),
-  btnRunAstra: document.getElementById('btn-run-astra'),
+  studyTitle: document.getElementById('study-title'),
+  studyNote: document.getElementById('study-note'),
+  kickerMat: document.getElementById('kicker-mat'),
+  telTime: document.getElementById('tel-time'),
+  telAlt: document.getElementById('tel-alt'),
+  telSpan: document.getElementById('tel-span'),
+  studyTabs: document.getElementById('study-tabs'),
+  camTabs: document.getElementById('cam-tabs'),
+  btnStudio: document.getElementById('btn-studio'),
+  studioSheet: document.getElementById('studio-sheet'),
+  briefInput: document.getElementById('brief-input'),
   apiKeyInput: document.getElementById('api-key-input'),
-  astraStatus: document.getElementById('astra-status'),
-  mSub: document.getElementById('m-sub'),
-  mBass: document.getElementById('m-bass'),
-  mMid: document.getElementById('m-mid'),
-  mHigh: document.getElementById('m-high'),
+  btnAstraDesign: document.getElementById('btn-astra-design'),
+  statusLine: document.getElementById('status-line'),
+  matList: document.getElementById('mat-list'),
+  slSun: document.getElementById('sl-sun'),
+  slCant: document.getElementById('sl-cant'),
+  slLouver: document.getElementById('sl-louver'),
+  valSun: document.getElementById('val-sun'),
+  valCant: document.getElementById('val-cant'),
+  valLouver: document.getElementById('val-louver'),
+  audioLabel: document.getElementById('audio-label'),
+  btnSound: document.getElementById('btn-sound'),
+  btnUpload: document.getElementById('btn-upload'),
+  fileInput: document.getElementById('file-input'),
+  btnAstraAudio: document.getElementById('btn-astra-audio'),
 };
 
-function renderScoreUI() {
-  const score = state.activeScore;
-  els.drawerSummary.textContent = score.summary || '';
-  els.cueList.innerHTML = score.cues
-    .map(
-      (c, i) => `
-      <div class="cue-item ${i === state.activeCueIdx ? 'active' : ''}" data-cue-idx="${i}">
-        <div class="cue-item-top">
-          <span>${c.label}</span>
-          <span>${fmtTime(c.time)}</span>
-        </div>
-        <div class="cue-item-meta">${c.world} · ${PALETTES[c.palette]?.name || c.palette}</div>
-        <div class="cue-item-note">${c.note}</div>
-      </div>`
-    )
-    .join('');
-
-  const dur = Math.max(1, audio.duration || 62);
-  els.cueMarkers.innerHTML = score.cues
-    .map((c, i) => {
-      const pct = Math.min(99, Math.max(1, (c.time / dur) * 100));
-      return `<div class="cue-marker" data-cue-idx="${i}" title="${fmtTime(c.time)} · ${c.label}" style="left:${pct}%"></div>`;
-    })
-    .join('');
-}
-
-function renderDrawerApiStatus() {
-  els.astraStatus.textContent = state.statusText;
-  els.astraStatus.className = state.statusError ? 'status-msg error' : 'status-msg';
+function syncStatus() {
+  els.statusLine.textContent = state.status;
+  els.statusLine.className = state.statusError ? 'status-line error' : 'status-line';
   if (state.hasServerKey) {
-    els.apiKeyInput.placeholder = 'Server OPENAI_API_KEY ready (optional override)';
+    els.apiKeyInput.placeholder = 'Server OPENAI_API_KEY active (optional override)';
   }
 }
 
-function setActiveWorldUI(world) {
-  els.worldPills.querySelectorAll('button').forEach((b) => {
-    b.classList.toggle('active', b.dataset.world === world);
+function applySpecToUI(spec) {
+  scene.applySpec(spec);
+  const mat = MATERIALS[spec.material] || MATERIALS.travertine;
+  document.body.classList.toggle('theme-dark', mat.uiTheme === 'dark');
+
+  els.studyTitle.textContent = spec.title || 'Architectural Study';
+  els.studyNote.textContent = spec.architectNote || '';
+  els.kickerMat.textContent = mat.name.toUpperCase();
+
+  els.slSun.value = spec.sunHour;
+  els.slCant.value = spec.roofCantilever;
+  els.slLouver.value = spec.louverAngle;
+
+  els.studyTabs.querySelectorAll('button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.study === spec.typology);
+  });
+  els.matList.querySelectorAll('button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mat === spec.material);
   });
 }
 
-function setActivePaletteUI(paletteId) {
-  els.swatches.querySelectorAll('.swatch').forEach((s) => {
-    s.classList.toggle('active', s.dataset.palette === paletteId);
-  });
-}
+// Study tabs
+els.studyTabs.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-study]');
+  if (!btn) return;
+  const study = ARCHITECTURAL_STUDIES.find((s) => s.id === btn.dataset.study);
+  if (study) applySpecToUI(study.spec);
+});
 
-function applyCue(cue, idx) {
-  state.activeCueIdx = idx;
-  els.liveCueTitle.textContent = `${fmtTime(cue.time)} · ${cue.label}`;
-  els.liveCueNote.textContent = cue.note;
+// Camera tabs
+els.camTabs.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-cam]');
+  if (!btn) return;
+  scene.setCameraMode(btn.dataset.cam);
+  els.camTabs.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
+});
 
-  if (state.autoDirect) {
-    scene.setWorld(cue.world);
-    scene.setPalette(cue.palette);
-    scene.setIntensity(cue.intensity || 0.9);
-    scene.setCameraPreset(cue.cameraPreset || 'heroOrbit');
-    setActiveWorldUI(cue.world);
-    setActivePaletteUI(cue.palette);
-  }
+// Studio toggle
+els.btnStudio.addEventListener('click', () => {
+  state.studioOpen = !state.studioOpen;
+  els.studioSheet.classList.toggle('collapsed', !state.studioOpen);
+  els.btnStudio.classList.toggle('active', state.studioOpen);
+});
 
-  els.cueList.querySelectorAll('.cue-item').forEach((el) => {
-    el.classList.toggle('active', Number(el.dataset.cueIdx) === idx);
-  });
-}
+// Material selection
+els.matList.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-mat]');
+  if (!btn) return;
+  const matId = btn.dataset.mat;
+  const mat = MATERIALS[matId];
+  scene.applySpec({ material: matId });
+  document.body.classList.toggle('theme-dark', mat.uiTheme === 'dark');
+  els.kickerMat.textContent = mat.name.toUpperCase();
+  els.matList.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
+});
 
-function syncPlayButton() {
-  els.btnPlay.textContent = audio.isPlaying ? '❚❚' : '▶';
-}
+// Sliders
+els.slSun.addEventListener('input', () => {
+  scene.applySpec({ sunHour: Number(els.slSun.value) });
+});
+els.slCant.addEventListener('input', () => {
+  scene.applySpec({ roofCantilever: Number(els.slCant.value) });
+});
+els.slLouver.addEventListener('input', () => {
+  scene.applySpec({ louverAngle: Number(els.slLouver.value) });
+});
 
-function startExperience() {
-  if (!state.started) {
-    state.started = true;
-    els.startOverlay.classList.add('hidden');
-  }
-  audio.play();
-  syncPlayButton();
-}
-
-// Event bindings
-els.startCta.addEventListener('click', startExperience);
-
-els.btnPlay.addEventListener('click', () => {
-  if (!state.started) {
-    startExperience();
+// GPT-6.3 Astra Design from Brief
+els.btnAstraDesign.addEventListener('click', async () => {
+  if (state.busy) return;
+  const brief = els.briefInput.value.trim();
+  if (!brief) {
+    state.status = 'Enter an architectural brief first (e.g. "brutalist concrete water chapel at dusk").';
+    state.statusError = true;
+    syncStatus();
     return;
   }
-  audio.togglePlay();
-  syncPlayButton();
+
+  state.busy = true;
+  state.statusError = false;
+  state.status = 'Consulting GPT-6.3 Astra…';
+  els.btnAstraDesign.textContent = 'Designing…';
+  syncStatus();
+
+  try {
+    const resp = await fetch('/api/astra-design', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        brief,
+        apiKey: els.apiKeyInput.value.trim() || undefined,
+      }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || 'Astra request failed.');
+    applySpecToUI(data.spec);
+    state.status = `Rendered by ${data.model}.`;
+    state.statusError = false;
+  } catch (err) {
+    state.status = err.message;
+    state.statusError = true;
+  } finally {
+    state.busy = false;
+    els.btnAstraDesign.textContent = 'Design with GPT-6.3 Astra';
+    syncStatus();
+  }
 });
 
-els.worldPills.addEventListener('click', (e) => {
-  const btn = e.target.closest('button[data-world]');
-  if (!btn) return;
-  const world = btn.dataset.world;
-  scene.setWorld(world);
-  setActiveWorldUI(world);
+// Minimalist Acoustic Soundscape & File Upload
+els.btnSound.addEventListener('click', () => {
+  if (audio.isPlaying && audio.mode === 'demo') {
+    audio.pause();
+    els.btnSound.textContent = 'Play Piano';
+    els.audioLabel.textContent = 'IDLE';
+  } else {
+    audio.selectSoundscape('stillness', true);
+    state.activeCues = SOUNDSCAPES[0].cues;
+    state.activeCueIdx = -1;
+    els.btnSound.textContent = 'Pause Sound';
+    els.audioLabel.textContent = 'STILLNESS';
+  }
 });
 
-els.swatches.addEventListener('click', (e) => {
-  const sw = e.target.closest('.swatch');
-  if (!sw) return;
-  scene.setPalette(sw.dataset.palette);
-  setActivePaletteUI(sw.dataset.palette);
-});
-
-els.btnAutoCam.addEventListener('click', () => {
-  const next = !scene.autoCamera;
-  scene.setAutoCamera(next);
-  els.btnAutoCam.classList.toggle('active', next);
-});
-
-els.btnDirector.addEventListener('click', () => {
-  state.drawerOpen = !state.drawerOpen;
-  els.drawer.classList.toggle('open', state.drawerOpen);
-  els.btnDirector.classList.toggle('active', state.drawerOpen);
-});
-
-els.btnAutoDirect.addEventListener('click', () => {
-  state.autoDirect = !state.autoDirect;
-  els.btnAutoDirect.textContent = `Auto-Direct: ${state.autoDirect ? 'ON' : 'OFF'}`;
-  els.btnAutoDirect.classList.toggle('active', state.autoDirect);
-});
-
-// Track selection
-els.trackPills.addEventListener('click', (e) => {
-  const btn = e.target.closest('button[data-track]');
-  if (!btn) return;
-  const trackId = btn.dataset.track;
-  const track = DEMO_TRACKS.find((t) => t.id === trackId);
-  if (!track) return;
-
-  state.started = true;
-  els.startOverlay.classList.add('hidden');
-  audio.selectDemoTrack(trackId, true);
-  state.activeScore = track.score;
-  state.activeCueIdx = -1;
-  renderScoreUI();
-  syncPlayButton();
-
-  els.trackPills.querySelectorAll('button').forEach((b) => b.classList.remove('active'));
-  btn.classList.add('active');
-});
-
-// Upload audio
 els.btnUpload.addEventListener('click', () => els.fileInput.click());
 els.fileInput.addEventListener('change', async (e) => {
   const file = e.target.files?.[0];
-  if (file) await handleUploadedFile(file);
+  if (!file) return;
+  try {
+    const info = await audio.loadFile(file);
+    els.btnSound.textContent = 'Play Piano';
+    els.audioLabel.textContent = info.name.slice(0, 14).toUpperCase();
+    els.btnAstraAudio.style.display = 'block';
+    state.status = `Attached "${info.name}". Click "Choreograph Audio with Astra 6.3" to direct daylight & louvers.`;
+    state.statusError = false;
+    syncStatus();
+  } catch (err) {
+    state.status = `Audio error: ${err.message}`;
+    state.statusError = true;
+    syncStatus();
+  }
   els.fileInput.value = '';
 });
 
-async function handleUploadedFile(file) {
-  try {
-    state.started = true;
-    els.startOverlay.classList.add('hidden');
-    const info = await audio.loadFile(file);
-    state.uploadedFileName = info.name;
-    syncPlayButton();
-
-    els.trackPills.querySelectorAll('button').forEach((b) => b.classList.remove('active'));
-    els.btnUpload.classList.add('active');
-    els.btnUpload.textContent = info.name.length > 16 ? info.name.slice(0, 14) + '…' : info.name;
-
-    // Default placeholder score until Astra analyzes it
-    state.activeScore = {
-      title: info.name,
-      summary:
-        'Loaded custom audio. Click "Analyze Uploaded Audio with GPT-6.3 Astra" to generate a custom timestamped 3D choreography.',
-      cues: [
-        {
-          time: 0,
-          label: 'Live Audio Active',
-          world: scene.worldMode,
-          palette: scene.targetPalette.id,
-          intensity: 0.95,
-          cameraPreset: 'spiralRise',
-          note: `Real-time FFT sculpting ${info.name}. Ready for GPT-6.3 Astra direction.`,
-        },
-      ],
-    };
-    state.activeCueIdx = -1;
-    renderScoreUI();
-    state.statusText = `Loaded "${info.name}" (${fmtTime(info.duration)}). Ready for GPT-6.3 Astra.`;
-    state.statusError = false;
-    renderDrawerApiStatus();
-  } catch (err) {
-    state.statusText = `Could not load audio file: ${err.message}`;
-    state.statusError = true;
-    renderDrawerApiStatus();
-  }
-}
-
-// Live Mic
-els.btnMic.addEventListener('click', async () => {
-  try {
-    state.started = true;
-    els.startOverlay.classList.add('hidden');
-    await audio.startMic();
-    syncPlayButton();
-    els.trackPills.querySelectorAll('button').forEach((b) => b.classList.remove('active'));
-    els.btnMic.classList.add('active');
-    els.liveCueTitle.textContent = 'LIVE · MICROPHONE INPUT';
-    els.liveCueNote.textContent = 'Architecture is reacting directly to your room sound in real time.';
-  } catch (err) {
-    state.statusText = `Microphone access denied: ${err.message}`;
-    state.statusError = true;
-    renderDrawerApiStatus();
-  }
-});
-
-// Seek bar & cue jumping
-els.timelineTrack.addEventListener('click', (e) => {
-  const marker = e.target.closest('.cue-marker');
-  if (marker) {
-    const idx = Number(marker.dataset.cueIdx);
-    const cue = state.activeScore.cues[idx];
-    if (cue) {
-      audio.seek(cue.time);
-      applyCue(cue, idx);
-    }
-    return;
-  }
-  const rect = els.timelineTrack.getBoundingClientRect();
-  const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-  audio.seek(pct * audio.duration);
-});
-
-els.cueList.addEventListener('click', (e) => {
-  const item = e.target.closest('.cue-item');
-  if (!item) return;
-  const idx = Number(item.dataset.cueIdx);
-  const cue = state.activeScore.cues[idx];
-  if (cue) {
-    audio.seek(cue.time);
-    applyCue(cue, idx);
-  }
-});
-
-// GPT-6.3 Astra Audio Analysis
 function fileToDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(new Error('Failed to read file.'));
+    reader.onerror = () => reject(new Error('Could not read audio file.'));
     reader.readAsDataURL(file);
   });
 }
 
-els.btnRunAstra.addEventListener('click', async () => {
-  if (state.analyzing) return;
-  if (!audio.currentFile) {
-    state.statusText = 'Upload or drag-and-drop an MP3/WAV file first to run GPT-6.3 Astra on it.';
-    state.statusError = true;
-    renderDrawerApiStatus();
-    return;
-  }
-
-  state.analyzing = true;
+els.btnAstraAudio.addEventListener('click', async () => {
+  if (state.busy || !audio.currentFile) return;
+  state.busy = true;
   state.statusError = false;
-  state.statusText = 'Sending audio to GPT-6.3 Astra… listening for drops, chords & transitions.';
-  els.btnRunAstra.textContent = '✦ Astra 6.3 is listening…';
-  renderDrawerApiStatus();
+  state.status = 'GPT-6.3 Astra is listening to your recording…';
+  els.btnAstraAudio.textContent = 'Listening…';
+  syncStatus();
 
   try {
     const audioDataUrl = await fileToDataUrl(audio.currentFile);
@@ -484,120 +353,35 @@ els.btnRunAstra.addEventListener('click', async () => {
       }),
     });
     const data = await resp.json();
-    if (!resp.ok) {
-      throw new Error(data.error || 'Astra request failed');
-    }
-
-    state.activeScore = data.score;
+    if (!resp.ok) throw new Error(data.error || 'Astra audio analysis failed.');
+    applySpecToUI(data.spec);
+    state.activeCues = data.cues || [];
     state.activeCueIdx = -1;
-    state.autoDirect = true;
-    els.btnAutoDirect.textContent = 'Auto-Direct: ON';
-    els.btnAutoDirect.classList.add('active');
-    renderScoreUI();
-    state.statusText = `GPT-6.3 Astra choreographed ${data.score.cues.length} architectural cues!`;
+    state.status = `GPT-6.3 Astra scored ${state.activeCues.length} spatial daylight cues.`;
     state.statusError = false;
   } catch (err) {
-    state.statusText = err.message;
+    state.status = err.message;
     state.statusError = true;
   } finally {
-    state.analyzing = false;
-    els.btnRunAstra.textContent = '✦ Analyze Uploaded Audio with GPT-6.3 Astra';
-    renderDrawerApiStatus();
+    state.busy = false;
+    els.btnAstraAudio.textContent = 'Choreograph Audio with Astra 6.3';
+    syncStatus();
   }
 });
 
-// Built-in WebM Video + Audio Clip Recorder
-els.btnRecord.addEventListener('click', () => {
-  if (state.recording && mediaRecorder) {
-    mediaRecorder.stop();
-    return;
-  }
-  try {
-    const canvasStream = scene.getCanvas().captureStream(60);
-    const audioStream = audio.getRecordAudioStream();
-    const combined = new MediaStream([
-      ...canvasStream.getVideoTracks(),
-      ...audioStream.getAudioTracks(),
-    ]);
-
-    const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
-      ? 'video/webm;codecs=vp9,opus'
-      : 'video/webm';
-    mediaRecorder = new MediaRecorder(combined, { mimeType, videoBitsPerSecond: 8_000_000 });
-    recordedChunks = [];
-    mediaRecorder.ondataavailable = (e) => {
-      if (e.data.size > 0) recordedChunks.push(e.data);
-    };
-    mediaRecorder.onstop = () => {
-      state.recording = false;
-      els.btnRecord.classList.remove('btn-recording');
-      els.btnRecord.innerHTML = 'Record Clip';
-      const blob = new Blob(recordedChunks, { type: mimeType });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `astra-edifice-${Date.now()}.webm`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-    };
-    mediaRecorder.start();
-    state.recording = true;
-    els.btnRecord.classList.add('btn-recording');
-    els.btnRecord.innerHTML = '<span class="rec-dot"></span> Stop & Save';
-  } catch (err) {
-    state.statusText = `Recording unavailable: ${err.message}`;
-    state.statusError = true;
-    renderDrawerApiStatus();
-  }
-});
-
-// Drag-and-drop anywhere
-window.addEventListener('dragover', (e) => {
-  e.preventDefault();
-  dropHint.classList.add('visible');
-});
-window.addEventListener('dragleave', (e) => {
-  if (e.relatedTarget === null) dropHint.classList.remove('visible');
-});
-window.addEventListener('drop', async (e) => {
-  e.preventDefault();
-  dropHint.classList.remove('visible');
-  const file = e.dataTransfer?.files?.[0];
-  if (file && file.type.startsWith('audio/')) {
-    await handleUploadedFile(file);
-  }
-});
-
-// Keyboard shortcuts
+// Keyboard shortcut: H to hide HUD cleanly
 window.addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'INPUT') return;
+  if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
   if (e.code === 'KeyH') {
     state.hudHidden = !state.hudHidden;
     hudRoot.classList.toggle('hud-hidden', state.hudHidden);
-  } else if (e.code === 'Space') {
-    e.preventDefault();
-    if (!state.started) startExperience();
-    else {
-      audio.togglePlay();
-      syncPlayButton();
-    }
-  } else if (e.key === '1') {
-    scene.setWorld('metropolis');
-    setActiveWorldUI('metropolis');
-  } else if (e.key === '2') {
-    scene.setWorld('pavilion');
-    setActiveWorldUI('pavilion');
-  } else if (e.key === '3') {
-    scene.setWorld('citadel');
-    setActiveWorldUI('citadel');
   }
 });
 
-// Initial UI render
-renderScoreUI();
-renderDrawerApiStatus();
+// Init
+applySpecToUI(ARCHITECTURAL_STUDIES[0].spec);
+syncStatus();
 
-// Main animation loop
 let lastTs = performance.now();
 function animate(now) {
   requestAnimationFrame(animate);
@@ -607,30 +391,34 @@ function animate(now) {
   const features = audio.update();
   scene.update(dt, features);
 
-  // Update timeline & active Astra cue
-  const t = audio.currentTime;
-  const dur = Math.max(1, audio.duration || 62);
-  els.timeCur.textContent = fmtTime(t);
-  els.timeDur.textContent = fmtTime(dur);
-  els.timelineFill.style.width = `${Math.min(100, (t / dur) * 100)}%`;
+  // Live architectural telemetry
+  const tel = scene.getSunTelemetry();
+  els.telTime.textContent = tel.timeStr;
+  els.telAlt.textContent = `${tel.altDeg}°`;
+  els.telSpan.textContent = `${tel.cantileverM}m`;
+  els.valSun.textContent = tel.timeStr;
+  els.valCant.textContent = `${tel.cantileverM}m`;
+  els.valLouver.textContent = `${Math.round(scene.spec.louverAngle)}°`;
 
-  // Update telemetry bars
-  els.mSub.style.width = `${Math.min(100, Math.round(features.sub * 100))}%`;
-  els.mBass.style.width = `${Math.min(100, Math.round(features.bass * 100))}%`;
-  els.mMid.style.width = `${Math.min(100, Math.round(features.mid * 100))}%`;
-  els.mHigh.style.width = `${Math.min(100, Math.round(features.high * 100))}%`;
-
-  // Check active cue in Astra score
-  const cues = state.activeScore?.cues || [];
-  let cueIdx = 0;
-  for (let i = cues.length - 1; i >= 0; i--) {
-    if (t >= cues[i].time) {
-      cueIdx = i;
-      break;
+  // Apply timed audio cues if playing
+  if (audio.isPlaying && state.activeCues.length > 0) {
+    let idx = 0;
+    for (let i = state.activeCues.length - 1; i >= 0; i--) {
+      if (audio.currentTime >= state.activeCues[i].time) {
+        idx = i;
+        break;
+      }
     }
-  }
-  if (cueIdx !== state.activeCueIdx && cues[cueIdx]) {
-    applyCue(cues[cueIdx], cueIdx);
+    if (idx !== state.activeCueIdx) {
+      state.activeCueIdx = idx;
+      const c = state.activeCues[idx];
+      scene.applySpec({
+        sunHour: c.sunHour,
+        louverAngle: c.louverAngle,
+        louverWave: c.louverWave,
+      });
+      els.studyNote.textContent = c.note;
+    }
   }
 }
 

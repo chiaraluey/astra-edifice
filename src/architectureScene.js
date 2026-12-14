@@ -1,45 +1,96 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { PALETTES } from './astraScores.js';
+import { DEFAULT_SPEC, MATERIALS } from './astraScores.js';
+
+// Procedural tactile architectural concrete / travertine texture
+function createArchitecturalTexture(kind = 'travertine') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle mineral noise
+  const img = ctx.getImageData(0, 0, 512, 512);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const n = (Math.random() - 0.5) * (kind === 'concrete' ? 18 : 14);
+    const v = Math.max(0, Math.min(255, 240 + n));
+    d[i] = v;
+    d[i + 1] = v;
+    d[i + 2] = v;
+    d[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+
+  if (kind === 'concrete') {
+    // Board-formed horizontal formwork seams & subtle tie-rod holes
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)';
+    ctx.lineWidth = 1.5;
+    for (let y = 0; y < 512; y += 64) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(512, y);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.14)';
+    for (let y = 32; y < 512; y += 128) {
+      for (let x = 64; x < 512; x += 128) {
+        ctx.beginPath();
+        ctx.arc(x, y, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else {
+    // Travertine / stone ashlar course lines
+    ctx.strokeStyle = 'rgba(0,0,0,0.065)';
+    ctx.lineWidth = 1;
+    for (let y = 0; y < 512; y += 48) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(512, y);
+      ctx.stroke();
+      const offset = (y / 48) % 2 === 0 ? 0 : 64;
+      for (let x = offset; x < 512; x += 128) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y + 48);
+        ctx.stroke();
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  return tex;
+}
 
 export class ArchitectureScene {
   constructor(container) {
     this.container = container;
-    this.worldMode = 'metropolis'; // 'metropolis' | 'pavilion' | 'citadel'
-    this.palette = PALETTES.obsidianGold;
-    this.targetPalette = PALETTES.obsidianGold;
-    this.intensity = 0.85;
-    this.autoCamera = true;
-    this.cameraPreset = 'lowSweep';
+    this.spec = { ...DEFAULT_SPEC };
+    this.targetSpec = { ...DEFAULT_SPEC };
+    this.materialPalette = MATERIALS[this.spec.material];
+    this.cameraMode = 'orbit'; // 'orbit' | 'elevation' | 'axon' | 'auto'
     this._userInteracting = false;
-
     this.time = 0;
-    this.morphWeights = { metropolis: 1, pavilion: 0, citadel: 0 };
 
     this._initRenderer();
     this._initScene();
-    this._initSkyAndPlaza();
-    this._initMetropolis();
-    this._initPavilion();
-    this._initCitadel();
-    this._initParticlesAndShockwaves();
-    this._initPostProcessing();
+    this._initMaterials();
+    this._initSitePlinth();
+    this._buildAllTypologies();
 
-    this._dummy = new THREE.Object3D();
     this._tmpColor = new THREE.Color();
-    this._primaryCol = new THREE.Color(this.palette.primary);
-    this._secondaryCol = new THREE.Color(this.palette.secondary);
-    this._accentCol = new THREE.Color(this.palette.accent);
-    this._stoneCol = new THREE.Color(this.palette.stone);
-    this._glassCol = new THREE.Color(this.palette.glass);
-    this._fogCol = new THREE.Color(this.palette.fog);
-
     this._boundResize = () => this.resize();
     window.addEventListener('resize', this._boundResize);
+
+    this.applySpec(DEFAULT_SPEC, true);
   }
 
   getCanvas() {
@@ -54,36 +105,38 @@ export class ArchitectureScene {
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.04;
     this.container.appendChild(this.renderer.domElement);
   }
 
   _initScene() {
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(this.palette.fog, 0.0095);
+    this.scene.fog = new THREE.Fog(this.materialPalette.fog, 75, 210);
 
-    // Procedural architectural studio environment for crisp metallic & glass reflections
+    // Subtle studio IBL for realistic glass & water reflections
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.55;
+    this.scene.environmentIntensity = 0.28;
     pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(
-      48,
+      36, // Architectural lens (longer focal length = cleaner vertical lines, less distortion!)
       window.innerWidth / window.innerHeight,
       0.5,
-      400
+      360
     );
-    this.camera.position.set(42, 20, 48);
+    this.camera.position.set(40, 21, 44);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.055;
+    this.controls.dampingFactor = 0.06;
     this.controls.maxPolarAngle = Math.PI * 0.485;
-    this.controls.minDistance = 12;
-    this.controls.maxDistance = 115;
-    this.controls.target.set(0, 10, 0);
+    this.controls.minDistance = 16;
+    this.controls.maxDistance = 120;
+    this.controls.target.set(0, 4.2, 0);
 
     this.controls.addEventListener('start', () => {
       this._userInteracting = true;
@@ -92,537 +145,416 @@ export class ArchitectureScene {
       this._userInteracting = false;
     });
 
-    // Architectural lighting rig
-    this.hemiLight = new THREE.HemisphereLight('#b8d4ff', '#16111c', 0.65);
-    this.scene.add(this.hemiLight);
-
-    this.dirLight = new THREE.DirectionalLight('#fff4e0', 1.6);
-    this.dirLight.position.set(35, 60, 28);
-    this.scene.add(this.dirLight);
-
-    this.rimLight = new THREE.DirectionalLight('#60a5fa', 0.9);
-    this.rimLight.position.set(-40, 25, -35);
-    this.scene.add(this.rimLight);
-
-    this.primaryLight = new THREE.PointLight(this.palette.primary, 45, 95, 1.4);
-    this.primaryLight.position.set(0, 14, 0);
-    this.scene.add(this.primaryLight);
-
-    this.secondaryLight = new THREE.PointLight(this.palette.secondary, 35, 90, 1.4);
-    this.secondaryLight.position.set(20, 22, -20);
-    this.scene.add(this.secondaryLight);
-  }
-
-  _initSkyAndPlaza() {
-    // Custom GLSL atmospheric sky dome
+    // Sky gradient dome (architectural daylight sky)
     this.skyUniforms = {
-      uTopColor: { value: new THREE.Color(this.palette.bgTop) },
-      uBottomColor: { value: new THREE.Color(this.palette.bgBottom) },
-      uGlowColor: { value: new THREE.Color(this.palette.primary) },
-      uPulse: { value: 0 },
+      uTop: { value: new THREE.Color(this.materialPalette.skyTop) },
+      uHorizon: { value: new THREE.Color(this.materialPalette.skyHorizon) },
     };
     const skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: this.skyUniforms,
       vertexShader: `
-        varying vec3 vWorldPos;
+        varying vec3 vWorld;
         void main() {
           vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldPos = wp.xyz;
+          vWorld = wp.xyz;
           gl_Position = projectionMatrix * viewMatrix * wp;
         }
       `,
       fragmentShader: `
-        uniform vec3 uTopColor;
-        uniform vec3 uBottomColor;
-        uniform vec3 uGlowColor;
-        uniform float uPulse;
-        varying vec3 vWorldPos;
+        uniform vec3 uTop;
+        uniform vec3 uHorizon;
+        varying vec3 vWorld;
         void main() {
-          vec3 dir = normalize(vWorldPos);
-          float h = clamp(dir.y * 1.4 + 0.15, 0.0, 1.0);
-          vec3 col = mix(uBottomColor, uTopColor, pow(h, 0.72));
-          float horizonBand = exp(-abs(dir.y - 0.03) * 9.5);
-          col += uGlowColor * horizonBand * (0.14 + uPulse * 0.22);
+          vec3 dir = normalize(vWorld);
+          float h = clamp(dir.y * 1.8, 0.0, 1.0);
+          vec3 col = mix(uHorizon, uTop, pow(h, 0.65));
           gl_FragColor = vec4(col, 1.0);
         }
       `,
     });
-    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 24), skyMat);
-    this.scene.add(skyDome);
+    this.scene.add(new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), skyMat));
 
-    // Reflective obsidian water plaza
-    const waterGeo = new THREE.CircleGeometry(140, 72);
-    this.waterMat = new THREE.MeshStandardMaterial({
-      color: this.palette.water,
-      metalness: 0.9,
-      roughness: 0.14,
-    });
-    const water = new THREE.Mesh(waterGeo, this.waterMat);
-    water.rotation.x = -Math.PI / 2;
-    water.position.y = -0.05;
-    this.scene.add(water);
+    // Daylight Rig: Hemisphere + Shadow-casting Sun + Warm Interior Gallery Light
+    this.hemiLight = new THREE.HemisphereLight(
+      this.materialPalette.hemiSky,
+      this.materialPalette.hemiGround,
+      0.85
+    );
+    this.scene.add(this.hemiLight);
 
-    // Subtle radial architectural plaza lines
-    const gridGroup = new THREE.Group();
-    this.plazaRingMat = new THREE.MeshBasicMaterial({
-      color: this.palette.primary,
-      transparent: true,
-      opacity: 0.18,
-    });
-    [9, 18, 28, 40, 56].forEach((r) => {
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(r - 0.06, r + 0.06, 96),
-        this.plazaRingMat
-      );
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.02;
-      gridGroup.add(ring);
-    });
-    this.scene.add(gridGroup);
+    this.sunLight = new THREE.DirectionalLight(this.materialPalette.sunColor, 2.35);
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.camera.near = 5;
+    this.sunLight.shadow.camera.far = 160;
+    const d = 38;
+    this.sunLight.shadow.camera.left = -d;
+    this.sunLight.shadow.camera.right = d;
+    this.sunLight.shadow.camera.top = d;
+    this.sunLight.shadow.camera.bottom = -d;
+    this.sunLight.shadow.bias = -0.00045;
+    this.sunLight.shadow.normalBias = 0.025;
+    this.scene.add(this.sunLight);
+
+    // Subtle cool sky fill opposite the sun
+    this.fillLight = new THREE.DirectionalLight('#cad9ea', 0.45);
+    this.fillLight.position.set(-30, 18, -25);
+    this.scene.add(this.fillLight);
+
+    // Warm recessed architectural interior light (spills onto courtyard/pool at dusk)
+    this.interiorLight = new THREE.PointLight(this.materialPalette.interiorGlow, 18, 42, 1.6);
+    this.interiorLight.position.set(0, 4.8, 0);
+    this.scene.add(this.interiorLight);
   }
 
-  // ==================== WORLD 1: METROPOLIS (CATHEDRAL OF GLASS) ====================
-  _initMetropolis() {
-    this.metropolisGroup = new THREE.Group();
-    this.scene.add(this.metropolisGroup);
+  _initMaterials() {
+    this.stoneTex = createArchitecturalTexture('travertine');
+    this.concreteTex = createArchitecturalTexture('concrete');
 
-    // Build radial architectural district layout (with 4 cardinal avenues)
-    this.towerSpecs = [];
-    const rings = [
-      { radius: 8.5, count: 16, baseH: 8.5, maxH: 22, w: 1.45, binOffset: 2 },
-      { radius: 13.5, count: 28, baseH: 6.0, maxH: 18, w: 1.55, binOffset: 8 },
-      { radius: 19.5, count: 40, baseH: 4.2, maxH: 14.5, w: 1.75, binOffset: 16 },
-      { radius: 26.5, count: 52, baseH: 2.8, maxH: 11.5, w: 2.0, binOffset: 26 },
-      { radius: 34.5, count: 64, baseH: 1.8, maxH: 8.5, w: 2.25, binOffset: 38 },
-    ];
-
-    rings.forEach((ring, rIdx) => {
-      for (let i = 0; i < ring.count; i++) {
-        const angle = (i / ring.count) * Math.PI * 2 + rIdx * 0.14;
-        // Leave clean architectural avenues along N/S/E/W axes
-        const axisDist = Math.min(
-          Math.abs(Math.sin(angle * 2)),
-          Math.abs(Math.cos(angle * 2 - Math.PI / 2))
-        );
-        if (rIdx >= 1 && axisDist < 0.075) continue;
-
-        const jitterR = ring.radius + (Math.sin(i * 12.9898 + rIdx) * 0.5) * 1.4;
-        const x = Math.cos(angle) * jitterR;
-        const z = Math.sin(angle) * jitterR;
-        const seed = Math.abs(Math.sin(i * 78.233 + rIdx * 19.1));
-        this.towerSpecs.push({
-          x,
-          z,
-          angle,
-          radius: jitterR,
-          ringIdx: rIdx,
-          baseH: ring.baseH * (0.7 + seed * 0.6),
-          maxH: ring.maxH * (0.75 + seed * 0.55),
-          w: ring.w * (0.72 + seed * 0.48),
-          d: ring.w * (0.72 + (1 - seed) * 0.48),
-          bin: (ring.binOffset + (i % 14)) % 60,
-          phase: seed * Math.PI * 2,
-          currentH: ring.baseH,
-        });
-      }
+    this.primaryStoneMat = new THREE.MeshStandardMaterial({
+      color: this.materialPalette.primaryStone,
+      map: this.stoneTex,
+      roughness: 0.84,
+      metalness: 0.04,
     });
 
-    const count = this.towerSpecs.length;
-    const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-    boxGeo.translate(0, 0.5, 0); // pivot at ground
+    this.secondaryStoneMat = new THREE.MeshStandardMaterial({
+      color: this.materialPalette.secondaryStone,
+      map: this.stoneTex,
+      roughness: 0.88,
+      metalness: 0.05,
+    });
 
-    // Procedural architectural facade window-grid texture
-    const facCanvas = document.createElement('canvas');
-    facCanvas.width = 64;
-    facCanvas.height = 256;
-    const fctx = facCanvas.getContext('2d');
-    fctx.fillStyle = '#0c0f18';
-    fctx.fillRect(0, 0, 64, 256);
-    for (let y = 6; y < 252; y += 10) {
-      fctx.fillStyle = y % 20 === 6 ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.09)';
-      fctx.fillRect(6, y, 52, 2);
-    }
-    const facadeTex = new THREE.CanvasTexture(facCanvas);
-    facadeTex.wrapS = THREE.RepeatWrapping;
-    facadeTex.wrapT = THREE.RepeatWrapping;
+    this.accentMetalMat = new THREE.MeshStandardMaterial({
+      color: this.materialPalette.accentMetal,
+      roughness: 0.42,
+      metalness: 0.55,
+    });
 
-    this.towerStoneMat = new THREE.MeshStandardMaterial({
-      color: '#252c3d',
-      emissive: this.palette.primary,
-      emissiveMap: facadeTex,
+    this.glassMat = new THREE.MeshPhysicalMaterial({
+      color: this.materialPalette.glassTint,
+      transparent: true,
+      opacity: 0.34,
+      roughness: 0.08,
+      metalness: 0.1,
+      transmission: 0.45,
+      ior: 1.5,
+      depthWrite: false,
+    });
+
+    this.warmInteriorMat = new THREE.MeshStandardMaterial({
+      color: '#f5ead6',
+      emissive: this.materialPalette.interiorGlow,
       emissiveIntensity: 0.45,
-      metalness: 0.72,
-      roughness: 0.28,
+      roughness: 0.9,
+      metalness: 0.0,
     });
-    this.towerMesh = new THREE.InstancedMesh(boxGeo, this.towerStoneMat, count);
-    this.metropolisGroup.add(this.towerMesh);
 
-    // Emissive architectural crown caps & glass vertical ribs
-    const capGeo = new THREE.BoxGeometry(1.03, 0.14, 1.03);
-    this.towerCapMat = new THREE.MeshStandardMaterial({
-      color: '#ffffff',
-      emissive: this.palette.primary,
-      emissiveIntensity: 1.5,
-      roughness: 0.2,
-      metalness: 0.3,
+    this.waterMat = new THREE.MeshPhysicalMaterial({
+      color: this.materialPalette.water,
+      roughness: 0.06,
+      metalness: 0.35,
+      reflectivity: 0.92,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
     });
-    this.towerCapMesh = new THREE.InstancedMesh(capGeo, this.towerCapMat, count);
-    this.metropolisGroup.add(this.towerCapMesh);
 
-    // Central Cathedral Spire (tiered glass + glowing core + crown fins)
-    this.spireGroup = new THREE.Group();
-    const coreMat = new THREE.MeshStandardMaterial({
-      color: this.palette.glass,
-      emissive: this.palette.primary,
-      emissiveIntensity: 1.4,
-      transparent: true,
-      opacity: 0.85,
-      metalness: 0.5,
-      roughness: 0.12,
+    this.groundMat = new THREE.MeshStandardMaterial({
+      color: this.materialPalette.ground,
+      roughness: 0.96,
+      metalness: 0.0,
     });
-    this.spireCoreMat = coreMat;
-    this.spireCore = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 2.8, 22, 8), coreMat);
-    this.spireCore.position.y = 11;
-    this.spireGroup.add(this.spireCore);
+  }
 
-    // 8 telescoping architectural fins around the spire
-    this.spireFins = [];
-    const finGeo = new THREE.BoxGeometry(0.45, 16, 2.2);
-    finGeo.translate(0, 8, 0);
-    this.spireFinMat = new THREE.MeshStandardMaterial({
-      color: this.palette.stone,
-      metalness: 0.85,
-      roughness: 0.18,
-    });
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      const fin = new THREE.Mesh(finGeo, this.spireFinMat);
-      fin.position.set(Math.cos(a) * 3.1, 0, Math.sin(a) * 3.1);
-      fin.rotation.y = -a;
-      this.spireGroup.add(fin);
-      this.spireFins.push(fin);
+  _addBox(parent, w, h, d, x, y, z, mat, cast = true, receive = true) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = cast;
+    mesh.receiveShadow = receive;
+    parent.add(mesh);
+    return mesh;
+  }
+
+  _initSitePlinth() {
+    // Infinite calm studio ground plane receiving shadows
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), this.groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.02;
+    ground.receiveShadow = true;
+    this.scene.add(ground);
+
+    // Subtle architectural site grid (hairline drafting lines on ground)
+    const grid = new THREE.GridHelper(120, 30, 0x8a857d, 0x8a857d);
+    grid.position.y = 0.01;
+    grid.material.opacity = 0.12;
+    grid.material.transparent = true;
+    this.scene.add(grid);
+    this.siteGrid = grid;
+
+    // Monumental stepped architectural plinth (site model base)
+    this.plinthGroup = new THREE.Group();
+    this._addBox(this.plinthGroup, 42, 0.5, 32, 0, 0.25, 0, this.secondaryStoneMat, true, true);
+    this._addBox(this.plinthGroup, 38, 0.45, 28, 0, 0.72, 0, this.primaryStoneMat, true, true);
+    this.scene.add(this.plinthGroup);
+  }
+
+  _buildAllTypologies() {
+    this.pavilionGroup = this._buildWaterPavilion();
+    this.galleryGroup = this._buildCantileverGallery();
+    this.cloisterGroup = this._buildCourtyardCloister();
+
+    this.scene.add(this.pavilionGroup, this.galleryGroup, this.cloisterGroup);
+  }
+
+  // ==================== STUDY 1: WATER PAVILION (ANDO / MIES) ====================
+  _buildWaterPavilion() {
+    const g = new THREE.Group();
+
+    // Sunken reflecting pool along front half of plinth
+    const basin = this._addBox(g, 34.5, 0.14, 12.2, 0, 0.96, 6.4, this.waterMat, false, true);
+    this.pavilionWater = basin;
+    // Crisp pool coping curb
+    this._addBox(g, 35.0, 0.22, 0.35, 0, 1.0, 12.6, this.primaryStoneMat);
+    this._addBox(g, 35.0, 0.22, 0.35, 0, 1.0, 0.2, this.primaryStoneMat);
+
+    // Stepping stones across the reflecting pool
+    for (let i = 0; i < 5; i++) {
+      this._addBox(g, 2.2, 0.18, 1.3, -9.5 + i * 2.5, 1.01, 6.8, this.primaryStoneMat);
     }
-    this.metropolisGroup.add(this.spireGroup);
 
-    // 16 Cantilevered Glass Skybridges
-    this.skybridges = [];
-    this.bridgeMat = new THREE.MeshStandardMaterial({
-      color: '#3b516b',
-      emissive: this.palette.secondary,
-      emissiveIntensity: 0.9,
-      transparent: true,
-      opacity: 0.82,
-      metalness: 0.85,
-      roughness: 0.14,
-    });
-    const bridgeGeo = new THREE.BoxGeometry(7.2, 0.18, 0.52);
+    // Elevated gallery deck (rear half)
+    this._addBox(g, 34, 0.6, 13.5, 0, 1.25, -6.2, this.primaryStoneMat);
+
+    // Sculptural grand entry steps leading up from pool terrace
+    for (let s = 0; s < 4; s++) {
+      this._addBox(g, 9.5, 0.16, 0.65, -7.5, 1.02 + s * 0.15, 0.5 - s * 0.58, this.primaryStoneMat);
+    }
+
+    // Monolithic feature wall (Tadao Ando style screen wall with vertical light slit)
+    this._addBox(g, 11.5, 7.0, 0.65, -10.8, 5.0, -11.4, this.primaryStoneMat);
+    this._addBox(g, 11.5, 7.0, 0.65, 10.8, 5.0, -11.4, this.primaryStoneMat);
+    // Warm recessed inner gallery wall
+    this._addBox(g, 10.5, 6.2, 0.35, 0, 4.65, -11.6, this.warmInteriorMat, false, true);
+
+    // Glazed gallery enclosure + slender dark bronze mullions
+    this._addBox(g, 24.5, 6.4, 0.12, 0, 4.75, -0.6, this.glassMat, false, false);
+    this._addBox(g, 0.12, 6.4, 10.8, -12.2, 4.75, -6.0, this.glassMat, false, false);
+    this._addBox(g, 0.12, 6.4, 10.8, 12.2, 4.75, -6.0, this.glassMat, false, false);
+
+    // Rhythmic Perimeter Colonnade Piers
+    this.pavilionPiers = [];
+    const pierCount = 10;
+    for (let i = 0; i < pierCount; i++) {
+      const x = -15.5 + (i / (pierCount - 1)) * 31.0;
+      const pFront = this._addBox(g, 0.52, 7.2, 0.52, x, 4.8, 1.6, this.primaryStoneMat);
+      const pBack = this._addBox(g, 0.52, 7.2, 0.52, x, 4.8, -11.8, this.secondaryStoneMat);
+      this.pavilionPiers.push(pFront, pBack);
+    }
+
+    // 32 Kinetic Brise-Soleil Architectural Louvers along south glazed facade
+    this.pavilionLouvers = [];
+    const louverGeo = new THREE.BoxGeometry(0.11, 6.3, 0.85);
+    const louverCount = 32;
+    for (let i = 0; i < louverCount; i++) {
+      const x = -13.6 + (i / (louverCount - 1)) * 27.2;
+      const blade = new THREE.Mesh(louverGeo, this.accentMetalMat);
+      blade.position.set(x, 4.75, 0.45);
+      blade.castShadow = true;
+      blade.receiveShadow = true;
+      g.add(blade);
+      this.pavilionLouvers.push(blade);
+    }
+
+    // Coffered Cantilevered Roof Slab with Carved Rectangular Light Oculus
+    this.pavilionRoof = new THREE.Group();
+    this.pavilionRoof.position.y = 8.45;
+    // Left, right, front, back roof segments forming a real open-sky light oculus over the pool/terrace
+    this._addBox(this.pavilionRoof, 13.5, 0.72, 18.5, -12.5, 0, -2.2, this.primaryStoneMat);
+    this._addBox(this.pavilionRoof, 13.5, 0.72, 18.5, 12.5, 0, -2.2, this.primaryStoneMat);
+    this._addBox(this.pavilionRoof, 12.0, 0.72, 5.2, 0, 0, -8.85, this.primaryStoneMat);
+    this._addBox(this.pavilionRoof, 12.0, 0.72, 5.2, 0, 0, 4.45, this.primaryStoneMat);
+    // Crisp bronze fascia trim around oculus opening
+    this._addBox(this.pavilionRoof, 11.8, 0.16, 0.16, 0, -0.34, -6.2, this.accentMetalMat);
+    this._addBox(this.pavilionRoof, 11.8, 0.16, 0.16, 0, -0.34, 1.8, this.accentMetalMat);
+    // Thin sculptural roof canopy fin
+    this._addBox(this.pavilionRoof, 39.2, 0.14, 18.8, 0, 0.42, -2.2, this.secondaryStoneMat);
+    g.add(this.pavilionRoof);
+
+    return g;
+  }
+
+  // ==================== STUDY 2: CANTILEVERED GALLERY ====================
+  _buildCantileverGallery() {
+    const g = new THREE.Group();
+
+    // Reflecting edge pool on right
+    this._addBox(g, 14, 0.14, 24, 10.5, 0.96, 0, this.waterMat, false, true);
+
+    // Level 1: Ground exhibition hall (anchored left-center)
+    this._addBox(g, 19, 4.6, 12, -5.5, 3.25, -2.5, this.primaryStoneMat);
+    this._addBox(g, 15, 3.6, 0.14, -5.5, 3.2, 3.6, this.glassMat, false, false);
+    this._addBox(g, 14.5, 3.5, 0.3, -5.5, 3.2, -7.8, this.warmInteriorMat, false, true);
+
+    // Level 2: Dramatically cantilevered upper gallery projecting +11m over the water!
+    this.galleryCantilever = new THREE.Group();
+    this.galleryCantilever.position.set(3.5, 7.6, 1.2);
+    // Hollow structural concrete box (floor, ceiling, rear wall, end framing)
+    this._addBox(this.galleryCantilever, 29, 0.65, 10.5, 0, -2.0, 0, this.primaryStoneMat);
+    this._addBox(this.galleryCantilever, 29, 0.75, 10.5, 0, 2.25, 0, this.primaryStoneMat);
+    this._addBox(this.galleryCantilever, 29, 4.1, 0.6, 0, 0.1, -4.95, this.secondaryStoneMat);
+    this._addBox(this.galleryCantilever, 0.65, 4.1, 10.5, -14.2, 0.1, 0, this.primaryStoneMat);
+    // Warm recessed interior gallery backdrop
+    this._addBox(this.galleryCantilever, 26, 3.6, 0.25, 0, 0.1, -4.4, this.warmInteriorMat, false, true);
+    // Full-length frameless glass wall
+    this._addBox(this.galleryCantilever, 27.5, 3.7, 0.12, 0.5, 0.1, 4.8, this.glassMat, false, false);
+
+    // 28 Kinetic vertical louvers along the cantilevered span
+    this.galleryLouvers = [];
+    const lGeo = new THREE.BoxGeometry(0.12, 3.75, 0.72);
+    for (let i = 0; i < 28; i++) {
+      const x = -12.5 + (i / 27) * 25.5;
+      const b = new THREE.Mesh(lGeo, this.accentMetalMat);
+      b.position.set(x, 0.1, 5.15);
+      b.castShadow = true;
+      b.receiveShadow = true;
+      this.galleryCantilever.add(b);
+      this.galleryLouvers.push(b);
+    }
+    g.add(this.galleryCantilever);
+
+    // Level 3: Rooftop skylight clerestory pavilion
+    this.galleryCrown = new THREE.Group();
+    this.galleryCrown.position.set(-4.5, 11.5, -1.5);
+    this._addBox(this.galleryCrown, 14, 2.4, 7.5, 0, 0, 0, this.secondaryStoneMat);
+    this._addBox(this.galleryCrown, 15.2, 0.35, 8.6, 0, 1.35, 0, this.primaryStoneMat);
+    g.add(this.galleryCrown);
+
+    // Monumental exterior sculptural staircase climbing from plinth to level 2
     for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2 + 0.1;
-      const bridge = new THREE.Mesh(bridgeGeo, this.bridgeMat);
-      const baseY = 3.2 + (i % 4) * 2.1;
-      bridge.userData = { angle: a, baseY, baseR: 10.5 + (i % 2) * 4.5, ext: 0 };
-      bridge.position.set(Math.cos(a) * bridge.userData.baseR, baseY, Math.sin(a) * bridge.userData.baseR);
-      bridge.rotation.y = -a;
-      this.metropolisGroup.add(bridge);
-      this.skybridges.push(bridge);
-    }
-  }
-
-  // ==================== WORLD 2: KINETIC PARAMETRIC PAVILION ====================
-  _initPavilion() {
-    this.pavilionGroup = new THREE.Group();
-    this.pavilionGroup.visible = false;
-    this.scene.add(this.pavilionGroup);
-
-    // 36 Sweeping Calatrava-style Parametric Arches
-    this.pavilionRibs = [];
-    this.ribMat = new THREE.MeshStandardMaterial({
-      color: '#dce6f2',
-      emissive: this.palette.primary,
-      emissiveIntensity: 0.38,
-      metalness: 0.72,
-      roughness: 0.22,
-    });
-    this.ribEdgeMat = new THREE.MeshStandardMaterial({
-      color: '#ffffff',
-      emissive: this.palette.secondary,
-      emissiveIntensity: 1.65,
-      roughness: 0.2,
-    });
-
-    // Build a graceful curved rib using TubeGeometry along a quadratic Bezier
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(24, 0, 0),
-      new THREE.Vector3(21, 9, 1.5),
-      new THREE.Vector3(14, 19, 3.0),
-      new THREE.Vector3(6.5, 24.5, 1.2),
-      new THREE.Vector3(3.8, 22.5, 0),
-    ]);
-    const ribGeo = new THREE.TubeGeometry(curve, 28, 0.28, 6, false);
-    const spineGeo = new THREE.TubeGeometry(curve, 28, 0.08, 4, false);
-
-    const ribCount = 36;
-    for (let i = 0; i < ribCount; i++) {
-      const holder = new THREE.Group();
-      const baseAngle = (i / ribCount) * Math.PI * 2;
-      holder.rotation.y = baseAngle;
-
-      const rib = new THREE.Mesh(ribGeo, this.ribMat);
-      const spine = new THREE.Mesh(spineGeo, this.ribEdgeMat);
-      spine.position.y = 0.26;
-      holder.add(rib);
-      holder.add(spine);
-
-      holder.userData = { baseAngle, idx: i };
-      this.pavilionGroup.add(holder);
-      this.pavilionRibs.push(holder);
-    }
-
-    // Floating Central Oculus Rings
-    this.oculusGroup = new THREE.Group();
-    this.oculusGroup.position.y = 22.5;
-    this.oculusMat = new THREE.MeshStandardMaterial({
-      color: '#ffffff',
-      emissive: this.palette.primary,
-      emissiveIntensity: 2.1,
-      metalness: 0.4,
-      roughness: 0.15,
-    });
-    const oculusOuter = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.24, 16, 64), this.oculusMat);
-    oculusOuter.rotation.x = Math.PI / 2;
-    const oculusInner = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.14, 12, 48), this.ribEdgeMat);
-    oculusInner.rotation.x = Math.PI / 2;
-    this.oculusGroup.add(oculusOuter, oculusInner);
-    this.pavilionGroup.add(this.oculusGroup);
-
-    // Volumetric Central Light Shaft (soft vertical fade shader)
-    this.lightShaftUniforms = {
-      uColor: { value: new THREE.Color(this.palette.primary) },
-      uOpacity: { value: 0.24 },
-    };
-    this.lightShaftMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-      uniforms: this.lightShaftUniforms,
-      vertexShader: `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: `
-        uniform vec3 uColor;
-        uniform float uOpacity;
-        varying vec2 vUv;
-        void main() {
-          float fade = smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.72, 1.0, vUv.y));
-          gl_FragColor = vec4(uColor, fade * uOpacity);
-        }
-      `,
-    });
-    this.lightShaft = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.4, 5.8, 23, 32, 1, true),
-      this.lightShaftMat
-    );
-    this.lightShaft.position.y = 11.5;
-    this.pavilionGroup.add(this.lightShaft);
-
-    // Concentric Amphitheater Terraces
-    this.terraces = [];
-    this.terraceMat = new THREE.MeshStandardMaterial({
-      color: this.palette.stone,
-      metalness: 0.65,
-      roughness: 0.32,
-    });
-    for (let i = 0; i < 6; i++) {
-      const r = 6 + i * 3.4;
-      const step = new THREE.Mesh(
-        new THREE.CylinderGeometry(r, r + 0.5, 0.6, 48),
-        this.terraceMat
+      this._addBox(
+        g,
+        3.2,
+        0.24,
+        0.72,
+        -12.5 + i * 0.55,
+        1.15 + i * 0.28,
+        6.8,
+        this.primaryStoneMat
       );
-      step.position.y = 0.3 + (5 - i) * 0.22;
-      this.pavilionGroup.add(step);
-      this.terraces.push(step);
     }
+
+    // Structural V-pier supporting the cantilevered beam
+    this._addBox(g, 0.9, 5.6, 0.9, 2.5, 3.4, 4.8, this.secondaryStoneMat);
+    this._addBox(g, 0.9, 5.6, 0.9, 2.5, 3.4, -3.5, this.secondaryStoneMat);
+
+    return g;
   }
 
-  // ==================== WORLD 3: ORBITAL MONOLITH CITADEL ====================
-  _initCitadel() {
-    this.citadelGroup = new THREE.Group();
-    this.citadelGroup.visible = false;
-    this.scene.add(this.citadelGroup);
+  // ==================== STUDY 3: COURTYARD CLOISTER (ZUMTHOR / SCARPA) ====================
+  _buildCourtyardCloister() {
+    const g = new THREE.Group();
 
-    // Segmented Levitating Obelisk (12 stacked slabs with glowing seams)
-    this.obeliskSlabs = [];
-    this.obeliskCoreMat = new THREE.MeshStandardMaterial({
-      color: this.palette.stone,
-      metalness: 0.85,
-      roughness: 0.2,
-    });
-    this.obeliskSeamMat = new THREE.MeshStandardMaterial({
-      color: '#ffffff',
-      emissive: this.palette.primary,
-      emissiveIntensity: 2.3,
-      roughness: 0.15,
-    });
+    // Central sunken dark reflecting court
+    this._addBox(g, 16.5, 0.14, 14.5, 0, 0.96, 0, this.waterMat, false, true);
+    // Quiet floating stone sanctuary platform in the middle of the water
+    this._addBox(g, 5.2, 0.32, 5.2, 0, 1.12, 0, this.primaryStoneMat);
+    // Minimalist sculptural monolith bench/altar
+    this._addBox(g, 2.6, 0.72, 0.75, 0, 1.62, 0, this.accentMetalMat);
 
-    for (let i = 0; i < 12; i++) {
-      const t = i / 11;
-      const radius = 3.2 * (1 - t * 0.72);
-      const h = 1.65;
-      const slabGroup = new THREE.Group();
-      const slab = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.92, radius, h, 4), this.obeliskCoreMat);
-      const seam = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.82, radius * 0.82, 0.18, 4), this.obeliskSeamMat);
-      seam.position.y = -h * 0.52;
-      slabGroup.add(slab, seam);
-      slabGroup.userData = { baseY: 4.5 + i * 1.85, idx: i };
-      slabGroup.position.y = slabGroup.userData.baseY;
-      this.citadelGroup.add(slabGroup);
-      this.obeliskSlabs.push(slabGroup);
+    // Four-sided monumental peristyle cloister arcade
+    const w = 13.0;
+    const d = 10.5;
+    const pierH = 6.8;
+
+    // Outer solid cloister perimeter walls with recessed warm clerestory glow
+    this._addBox(g, 31, pierH, 0.7, 0, 4.35, -d - 2.6, this.primaryStoneMat);
+    this._addBox(g, 0.7, pierH, 26.2, -w - 2.6, 4.35, 0, this.primaryStoneMat);
+    this._addBox(g, 0.7, pierH, 26.2, w + 2.6, 4.35, 0, this.primaryStoneMat);
+    // Warm recessed inner cloister wall
+    this._addBox(g, 27, 4.8, 0.25, 0, 3.9, -d - 2.1, this.warmInteriorMat, false, true);
+
+    // Rhythmic stone arcade piers around all 4 sides of the water court
+    for (let i = 0; i < 9; i++) {
+      const x = -11.2 + (i / 8) * 22.4;
+      this._addBox(g, 0.65, pierH, 0.65, x, 4.35, -d + 1.2, this.primaryStoneMat);
+      this._addBox(g, 0.65, pierH, 0.65, x, 4.35, d - 1.2, this.primaryStoneMat);
+    }
+    for (let j = 1; j < 6; j++) {
+      const z = -d + 1.2 + (j / 6) * (2 * d - 2.4);
+      this._addBox(g, 0.65, pierH, 0.65, -11.2, 4.35, z, this.primaryStoneMat);
+      this._addBox(g, 0.65, pierH, 0.65, 11.2, 4.35, z, this.primaryStoneMat);
     }
 
-    // 4 Concentric Counter-Rotating Architectural Halo Rings
-    this.citadelRings = [];
-    this.haloRingMat = new THREE.MeshStandardMaterial({
-      color: '#2a3345',
-      emissive: this.palette.secondary,
-      emissiveIntensity: 0.42,
-      metalness: 0.88,
-      roughness: 0.18,
-    });
-    const ringRadii = [9.5, 14.5, 20, 25.5];
-    ringRadii.forEach((r, idx) => {
-      const g = new THREE.Group();
-      g.position.y = 14;
-      const torus = new THREE.Mesh(
-        new THREE.TorusGeometry(r, 0.22 + idx * 0.03, 10, 72),
-        this.haloRingMat
-      );
-      g.add(torus);
+    // Continuous cloister roof ring framing open sky above the water court
+    this.cloisterRoof = new THREE.Group();
+    this.cloisterRoof.position.y = 8.05;
+    this._addBox(this.cloisterRoof, 32.4, 0.8, 4.4, 0, 0, -d - 0.8, this.primaryStoneMat);
+    this._addBox(this.cloisterRoof, 32.4, 0.8, 4.4, 0, 0, d + 0.8, this.primaryStoneMat);
+    this._addBox(this.cloisterRoof, 4.4, 0.8, 22.0, -w - 0.8, 0, 0, this.primaryStoneMat);
+    this._addBox(this.cloisterRoof, 4.4, 0.8, 22.0, w + 0.8, 0, 0, this.primaryStoneMat);
 
-      // Architectural buttress nodes around each halo
-      const nodeCount = 8 + idx * 4;
-      const nodeGeo = new THREE.BoxGeometry(0.9, 1.8, 0.9);
-      for (let n = 0; n < nodeCount; n++) {
-        const a = (n / nodeCount) * Math.PI * 2;
-        const node = new THREE.Mesh(nodeGeo, n % 2 === 0 ? this.obeliskCoreMat : this.obeliskSeamMat);
-        node.position.set(Math.cos(a) * r, Math.sin(a) * r, 0);
-        node.rotation.z = a;
-        g.add(node);
-      }
-
-      g.userData = { speed: (idx % 2 === 0 ? 1 : -1) * (0.28 - idx * 0.04), idx };
-      this.citadelGroup.add(g);
-      this.citadelRings.push(g);
-    });
-
-    // 64 Orbiting Monolith Shard Columns
-    const shardCount = 64;
-    const shardGeo = new THREE.BoxGeometry(0.9, 5.5, 0.9);
-    this.shardMesh = new THREE.InstancedMesh(shardGeo, this.obeliskCoreMat, shardCount);
-    this.shardSpecs = [];
-    for (let i = 0; i < shardCount; i++) {
-      const tier = i % 2;
-      this.shardSpecs.push({
-        angle: (i / shardCount) * Math.PI * 2,
-        radius: tier === 0 ? 18 : 31,
-        baseY: tier === 0 ? 8 : 17,
-        speed: (tier === 0 ? 0.22 : -0.14),
-        bin: i % 60,
-        scaleY: 0.6 + (i % 5) * 0.25,
-      });
+    // 18 Kinetic overhead skylight louvers spanning the courtyard opening
+    this.cloisterLouvers = [];
+    const skyLouverGeo = new THREE.BoxGeometry(0.16, 0.72, 18.0);
+    for (let i = 0; i < 18; i++) {
+      const x = -10.2 + (i / 17) * 20.4;
+      const blade = new THREE.Mesh(skyLouverGeo, this.accentMetalMat);
+      blade.position.set(x, 0.05, 0);
+      blade.castShadow = true;
+      blade.receiveShadow = true;
+      this.cloisterRoof.add(blade);
+      this.cloisterLouvers.push(blade);
     }
-    this.citadelGroup.add(this.shardMesh);
-  }
+    g.add(this.cloisterRoof);
 
-  // ==================== PARTICLES & WATER SHOCKWAVES ====================
-  _initParticlesAndShockwaves() {
-    const pCount = 850;
-    const pos = new Float32Array(pCount * 3);
-    this.particleSpeeds = new Float32Array(pCount);
-    for (let i = 0; i < pCount; i++) {
-      const r = 4 + Math.random() * 52;
-      const a = Math.random() * Math.PI * 2;
-      pos[i * 3] = Math.cos(a) * r;
-      pos[i * 3 + 1] = Math.random() * 44;
-      pos[i * 3 + 2] = Math.sin(a) * r;
-      this.particleSpeeds[i] = 0.6 + Math.random() * 1.8;
-    }
-    const pGeo = new THREE.BufferGeometry();
-    pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.particleMat = new THREE.PointsMaterial({
-      color: this.palette.accent,
-      size: 0.22,
-      transparent: true,
-      opacity: 0.72,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    this.particles = new THREE.Points(pGeo, this.particleMat);
-    this.scene.add(this.particles);
-
-    // 4 pooled shockwave rings on the water surface
-    this.shockwaves = [];
-    this._nextWave = 0;
-    this._lastWaveTrigger = 0;
-    for (let i = 0; i < 4; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: this.palette.primary,
-        transparent: true,
-        opacity: 0,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-      });
-      const mesh = new THREE.Mesh(new THREE.RingGeometry(0.92, 1.0, 72), mat);
-      mesh.rotation.x = -Math.PI / 2;
-      mesh.position.y = 0.06;
-      mesh.userData = { age: 99, maxAge: 1.5 };
-      this.scene.add(mesh);
-      this.shockwaves.push(mesh);
-    }
-  }
-
-  _initPostProcessing() {
-    this.composer = new EffectComposer(this.renderer);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.62,
-      0.42,
-      0.66
-    );
-    this.composer.addPass(this.bloomPass);
+    return g;
   }
 
   // ==================== PUBLIC CONTROLS ====================
-  setWorld(mode) {
-    if (['metropolis', 'pavilion', 'citadel'].includes(mode)) {
-      this.worldMode = mode;
+  applySpec(partialSpec, immediate = false) {
+    this.targetSpec = { ...this.targetSpec, ...partialSpec };
+    if (partialSpec.material && MATERIALS[partialSpec.material]) {
+      this.materialPalette = MATERIALS[partialSpec.material];
+      const tex = partialSpec.material === 'concrete' ? this.concreteTex : this.stoneTex;
+      this.primaryStoneMat.map = tex;
+      this.secondaryStoneMat.map = tex;
+      this.primaryStoneMat.needsUpdate = true;
+      this.secondaryStoneMat.needsUpdate = true;
+    }
+    if (immediate) {
+      this.spec = { ...this.targetSpec };
+      this._syncColors(1.0);
     }
   }
 
-  setPalette(paletteId) {
-    if (PALETTES[paletteId]) {
-      this.targetPalette = PALETTES[paletteId];
+  setCameraMode(mode) {
+    this.cameraMode = mode;
+    if (mode === 'elevation') {
+      this.camera.position.set(0, 7.2, 48);
+      this.controls.target.set(0, 5.2, 0);
+    } else if (mode === 'axon') {
+      this.camera.position.set(42, 34, 42);
+      this.controls.target.set(0, 4.0, 0);
+    } else if (mode === 'orbit') {
+      this.camera.position.set(40, 20, 44);
+      this.controls.target.set(0, 4.5, 0);
     }
   }
 
-  setIntensity(val) {
-    this.intensity = Math.max(0.25, Math.min(1.6, val));
-  }
-
-  setCameraPreset(preset) {
-    this.cameraPreset = preset;
-  }
-
-  setAutoCamera(enabled) {
-    this.autoCamera = enabled;
+  getSunTelemetry() {
+    const h = this.spec.sunHour;
+    const hh = Math.floor(h);
+    const mm = Math.floor((h - hh) * 60);
+    const norm = Math.max(0, Math.min(1, (h - 6) / 14));
+    const altDeg = Math.round(Math.sin(norm * Math.PI) * 62 + 6);
+    return {
+      timeStr: `${hh.toString().padStart(2, '0')}:${mm.toString().padStart(2, '0')}`,
+      altDeg,
+      azDeg: Math.round(this.spec.sunAzimuth),
+      cantileverM: (this.spec.roofCantilever * 6.4).toFixed(1),
+    };
   }
 
   resize() {
@@ -631,305 +563,114 @@ export class ArchitectureScene {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
-    this.composer.setSize(w, h);
+  }
+
+  _syncColors(rate) {
+    const m = this.materialPalette;
+    this.skyUniforms.uTop.value.lerp(this._tmpColor.set(m.skyTop), rate);
+    this.skyUniforms.uHorizon.value.lerp(this._tmpColor.set(m.skyHorizon), rate);
+    this.scene.fog.color.lerp(this._tmpColor.set(m.fog), rate);
+    this.groundMat.color.lerp(this._tmpColor.set(m.ground), rate);
+    this.primaryStoneMat.color.lerp(this._tmpColor.set(m.primaryStone), rate);
+    this.secondaryStoneMat.color.lerp(this._tmpColor.set(m.secondaryStone), rate);
+    this.accentMetalMat.color.lerp(this._tmpColor.set(m.accentMetal), rate);
+    this.glassMat.color.lerp(this._tmpColor.set(m.glassTint), rate);
+    this.waterMat.color.lerp(this._tmpColor.set(m.water), rate);
+    this.warmInteriorMat.emissive.lerp(this._tmpColor.set(m.interiorGlow), rate);
+    this.interiorLight.color.lerp(this._tmpColor.set(m.interiorGlow), rate);
+    this.hemiLight.color.lerp(this._tmpColor.set(m.hemiSky), rate);
+    this.hemiLight.groundColor.lerp(this._tmpColor.set(m.hemiGround), rate);
+    this.sunLight.color.lerp(this._tmpColor.set(m.sunColor), rate);
   }
 
   // ==================== FRAME UPDATE ====================
   update(dt, audio) {
     this.time += dt;
-    const { sub, bass, mid, high, energy, beatImpulse, snareImpulse, spectrum } = audio;
-    const gain = this.intensity;
+    const { sub = 0, bass = 0, mid = 0, high = 0 } = audio || {};
 
-    // 1. Smoothly lerp palette colors
-    const lerpRate = Math.min(1, dt * 2.5);
-    this._primaryCol.lerp(this._tmpColor.set(this.targetPalette.primary), lerpRate);
-    this._secondaryCol.lerp(this._tmpColor.set(this.targetPalette.secondary), lerpRate);
-    this._accentCol.lerp(this._tmpColor.set(this.targetPalette.accent), lerpRate);
-    this._stoneCol.lerp(this._tmpColor.set(this.targetPalette.stone), lerpRate);
-    this._glassCol.lerp(this._tmpColor.set(this.targetPalette.glass), lerpRate);
-    this._fogCol.lerp(this._tmpColor.set(this.targetPalette.fog), lerpRate);
-
-    this.scene.fog.color.copy(this._fogCol);
-    this.skyUniforms.uTopColor.value.lerp(this._tmpColor.set(this.targetPalette.bgTop), lerpRate);
-    this.skyUniforms.uBottomColor.value.lerp(this._tmpColor.set(this.targetPalette.bgBottom), lerpRate);
-    this.skyUniforms.uGlowColor.value.copy(this._primaryCol);
-    this.skyUniforms.uPulse.value = bass * 0.7 + beatImpulse * 0.5;
-
-    this.waterMat.color.lerp(this._tmpColor.set(this.targetPalette.water), lerpRate);
-    this.plazaRingMat.color.copy(this._primaryCol);
-    this.plazaRingMat.opacity = 0.14 + beatImpulse * 0.25;
-
-    // Dynamic lights
-    this.primaryLight.color.copy(this._primaryCol);
-    this.primaryLight.intensity = 34 + (sub * 55 + beatImpulse * 65) * gain;
-    this.secondaryLight.color.copy(this._secondaryCol);
-    this.secondaryLight.intensity = 28 + (mid * 45 + snareImpulse * 45) * gain;
-    this.secondaryLight.position.set(
-      Math.cos(this.time * 0.45) * 26,
-      18 + mid * 10,
-      Math.sin(this.time * 0.45) * 26
+    // Smoothly interpolate numeric spec parameters
+    const rate = Math.min(1, dt * 3.2);
+    this.spec.typology = this.targetSpec.typology;
+    this.spec.material = this.targetSpec.material;
+    ['sunHour', 'sunAzimuth', 'roofCantilever', 'elevationHeight', 'louverAngle', 'louverWave', 'oculusScale', 'interiorLight'].forEach(
+      (k) => {
+        this.spec[k] += (this.targetSpec[k] - this.spec[k]) * rate;
+      }
     );
 
-    // Bloom breathes subtly with drops
-    this.bloomPass.strength = 0.52 + (energy * 0.32 + beatImpulse * 0.22) * gain;
+    this._syncColors(Math.min(1, dt * 2.8));
 
-    // 2. Smoothly cross-fade architectural worlds
-    ['metropolis', 'pavilion', 'citadel'].forEach((m) => {
-      const target = this.worldMode === m ? 1 : 0;
-      this.morphWeights[m] += (target - this.morphWeights[m]) * Math.min(1, dt * 3.2);
-    });
+    // Toggle active typology cleanly
+    this.pavilionGroup.visible = this.spec.typology === 'pavilion';
+    this.galleryGroup.visible = this.spec.typology === 'gallery';
+    this.cloisterGroup.visible = this.spec.typology === 'cloister';
 
-    this._updateWorldVisibility(this.metropolisGroup, this.morphWeights.metropolis);
-    this._updateWorldVisibility(this.pavilionGroup, this.morphWeights.pavilion);
-    this._updateWorldVisibility(this.citadelGroup, this.morphWeights.citadel);
+    // Real solar position from sunHour (6..20) + subtle harmonic azimuth drift
+    const normDay = Math.max(0.02, Math.min(0.98, (this.spec.sunHour - 6) / 14));
+    const altRad = (Math.sin(normDay * Math.PI) * 58 + 7) * (Math.PI / 180);
+    const azRad = ((this.spec.sunAzimuth + mid * 8) * Math.PI) / 180 + (normDay - 0.5) * 1.4;
+    const dist = 68;
+    this.sunLight.position.set(
+      Math.cos(altRad) * Math.sin(azRad) * dist,
+      Math.sin(altRad) * dist,
+      Math.cos(altRad) * Math.cos(azRad) * dist
+    );
 
-    // 3. Update active worlds
-    if (this.metropolisGroup.visible) {
-      this._updateMetropolis(dt, sub, bass, mid, high, beatImpulse, snareImpulse, spectrum, gain);
-    }
+    // Golden-hour sun warmth & intensity shift
+    const duskFactor = 1 - Math.sin(normDay * Math.PI);
+    const isDarkMat = this.materialPalette.uiTheme === 'dark';
+    this.sunLight.intensity = (isDarkMat ? 1.55 : 2.35) * (0.55 + 0.5 * Math.sin(normDay * Math.PI));
+    this.hemiLight.intensity = isDarkMat ? 0.55 : 0.85 - duskFactor * 0.25;
+
+    // Warm interior architectural gallery glow (stronger at dusk + subtle high-frequency shimmer)
+    const glowLevel = this.spec.interiorLight + duskFactor * 0.55 + high * 0.45;
+    this.warmInteriorMat.emissiveIntensity = 0.2 + glowLevel * 0.95;
+    this.interiorLight.intensity = 10 + glowLevel * 38;
+
+    // Subtle physical architectural motion (louvers + structural roof cantilever breath)
+    const baseLouverRad = (this.spec.louverAngle * Math.PI) / 180;
+    const waveAmp = this.spec.louverWave * (0.28 + mid * 0.85);
+    const roofBreath = (sub * 0.45 + bass * 0.25) * 0.65;
+
     if (this.pavilionGroup.visible) {
-      this._updatePavilion(dt, sub, bass, mid, high, beatImpulse, snareImpulse, spectrum, gain);
-    }
-    if (this.citadelGroup.visible) {
-      this._updateCitadel(dt, sub, bass, mid, high, beatImpulse, snareImpulse, spectrum, gain);
+      this.pavilionRoof.position.y = 8.45 * this.spec.elevationHeight + roofBreath;
+      this.pavilionRoof.scale.set(this.spec.roofCantilever, 1, 0.9 + this.spec.oculusScale * 0.12);
+      this.pavilionLouvers.forEach((blade, i) => {
+        const phase = Math.sin(this.time * 0.95 + i * 0.24);
+        blade.rotation.y = baseLouverRad + phase * waveAmp;
+      });
     }
 
-    // 4. Particles & Shockwaves
-    this._updateParticlesAndShockwaves(dt, sub, high, beatImpulse, gain);
+    if (this.galleryGroup.visible) {
+      this.galleryCantilever.position.x = 3.5 + (this.spec.roofCantilever - 1.0) * 5.0 + bass * 0.55;
+      this.galleryCantilever.position.y = 7.6 * this.spec.elevationHeight + roofBreath * 0.7;
+      this.galleryCrown.position.y = 11.5 * this.spec.elevationHeight + roofBreath * 0.9;
+      this.galleryLouvers.forEach((blade, i) => {
+        const phase = Math.sin(this.time * 0.85 + i * 0.26);
+        blade.rotation.y = baseLouverRad + phase * waveAmp;
+      });
+    }
 
-    // 5. Camera choreography
-    this._updateCamera(dt, beatImpulse, energy);
+    if (this.cloisterGroup.visible) {
+      this.cloisterRoof.position.y = 8.05 * this.spec.elevationHeight + roofBreath * 0.5;
+      this.cloisterLouvers.forEach((blade, i) => {
+        const phase = Math.sin(this.time * 0.75 + i * 0.3);
+        blade.rotation.z = baseLouverRad * 0.85 + phase * waveAmp;
+      });
+    }
+
+    // Slow dignified architectural camera orbit when in 'auto' mode
+    if (this.cameraMode === 'auto' && !this._userInteracting) {
+      const a = this.time * 0.11;
+      const r = 48;
+      this.camera.position.lerp(
+        new THREE.Vector3(Math.cos(a) * r, 16.5 + Math.sin(this.time * 0.2) * 3.5, Math.sin(a) * r),
+        Math.min(1, dt * 1.4)
+      );
+      this.controls.target.lerp(new THREE.Vector3(0, 4.8, 0), Math.min(1, dt * 1.4));
+    }
+
     this.controls.update();
-
-    this.composer.render();
-  }
-
-  _updateWorldVisibility(group, w) {
-    if (w < 0.01) {
-      group.visible = false;
-      return;
-    }
-    group.visible = true;
-    const ease = w * w * (3 - 2 * w);
-    group.scale.setScalar(0.35 + ease * 0.65);
-    group.position.y = (1 - ease) * -14;
-  }
-
-  _updateMetropolis(dt, sub, bass, mid, high, beatImpulse, snareImpulse, spectrum, gain) {
-    this.towerStoneMat.color.copy(this._stoneCol).multiplyScalar(1.85);
-    this.towerStoneMat.emissive.copy(this._primaryCol);
-    this.towerStoneMat.emissiveIntensity = 0.35 + (mid * 0.7 + beatImpulse * 0.5) * gain;
-    this.towerCapMat.emissive.copy(this._primaryCol);
-    this.towerCapMat.emissiveIntensity = 1.0 + (high * 1.8 + beatImpulse * 1.2) * gain;
-
-    this.spireCoreMat.color.copy(this._glassCol);
-    this.spireCoreMat.emissive.copy(this._primaryCol);
-    this.spireCoreMat.emissiveIntensity = 1.1 + (bass * 1.6 + beatImpulse * 1.4) * gain;
-    this.spireFinMat.color.copy(this._stoneCol);
-
-    const spireScaleY = 0.85 + (sub * 0.55 + beatImpulse * 0.25) * gain;
-    this.spireCore.scale.set(1 + beatImpulse * 0.08, spireScaleY, 1 + beatImpulse * 0.08);
-    this.spireCore.position.y = 11 * spireScaleY;
-    this.spireGroup.rotation.y += dt * (0.14 + mid * 0.35);
-
-    this.spireFins.forEach((fin, i) => {
-      const finH = 0.75 + (spectrum[(i * 4) % 60] * 0.85 + sub * 0.35) * gain;
-      fin.scale.y = finH;
-    });
-
-    // Instanced towers wave outward from center
-    for (let i = 0; i < this.towerSpecs.length; i++) {
-      const s = this.towerSpecs[i];
-      const specVal = spectrum[s.bin] || 0;
-      const radialWave = Math.sin(this.time * 2.6 - s.radius * 0.22 + s.phase) * 0.5 + 0.5;
-      const targetH =
-        s.baseH +
-        (specVal * s.maxH * 0.95 +
-          bass * (5 - s.ringIdx) * 1.35 +
-          radialWave * mid * 3.5 +
-          beatImpulse * (s.ringIdx < 2 ? 4.0 : 1.5)) *
-          gain;
-      s.currentH += (targetH - s.currentH) * Math.min(1, dt * 11);
-
-      this._dummy.position.set(s.x, 0, s.z);
-      this._dummy.rotation.set(0, -s.angle, 0);
-      this._dummy.scale.set(s.w, Math.max(0.4, s.currentH), s.d);
-      this._dummy.updateMatrix();
-      this.towerMesh.setMatrixAt(i, this._dummy.matrix);
-
-      // Glowing architectural crown cap
-      this._dummy.position.set(s.x, Math.max(0.4, s.currentH) + 0.1, s.z);
-      this._dummy.scale.set(s.w, 1 + high * 1.4, s.d);
-      this._dummy.updateMatrix();
-      this.towerCapMesh.setMatrixAt(i, this._dummy.matrix);
-    }
-    this.towerMesh.instanceMatrix.needsUpdate = true;
-    this.towerCapMesh.instanceMatrix.needsUpdate = true;
-
-    // Cantilevered glass skybridges snap & glow on snares
-    this.bridgeMat.color.copy(this._glassCol);
-    this.bridgeMat.emissive.copy(this._secondaryCol);
-    this.bridgeMat.emissiveIntensity = 0.8 + (high * 1.8 + snareImpulse * 2.5) * gain;
-    this.skybridges.forEach((b, i) => {
-      const u = b.userData;
-      const targetExt = snareImpulse * 3.8 + mid * 2.0;
-      u.ext += (targetExt - u.ext) * Math.min(1, dt * 9);
-      const r = u.baseR + u.ext * (i % 2 === 0 ? 1 : -0.6);
-      const y = u.baseY + Math.sin(this.time * 1.8 + i) * 0.8 + bass * 3.5 * gain;
-      b.position.set(Math.cos(u.angle) * r, y, Math.sin(u.angle) * r);
-      b.scale.x = 0.85 + snareImpulse * 0.45;
-    });
-  }
-
-  _updatePavilion(dt, sub, bass, mid, high, beatImpulse, snareImpulse, spectrum, gain) {
-    this.ribMat.emissive.copy(this._primaryCol);
-    this.ribMat.emissiveIntensity = 0.25 + (mid * 0.75 + beatImpulse * 0.5) * gain;
-    this.ribEdgeMat.emissive.copy(this._secondaryCol);
-    this.ribEdgeMat.emissiveIntensity = 1.2 + (high * 2.6 + snareImpulse * 1.8) * gain;
-    this.oculusMat.emissive.copy(this._primaryCol);
-    this.oculusMat.emissiveIntensity = 1.5 + (bass * 2.2 + beatImpulse * 1.8) * gain;
-    this.lightShaftUniforms.uColor.value.copy(this._primaryCol);
-    this.lightShaftUniforms.uOpacity.value = 0.18 + (bass * 0.22 + beatImpulse * 0.18) * gain;
-    this.terraceMat.color.copy(this._stoneCol);
-
-    // Twist and breathe the 36 parametric ribs
-    const twistAmount = (mid * 0.45 + Math.sin(this.time * 0.7) * 0.18) * gain;
-    this.pavilionGroup.rotation.y += dt * (0.1 + mid * 0.28);
-
-    this.pavilionRibs.forEach((holder, i) => {
-      const spec = spectrum[(i * 2) % 60] || 0;
-      const wave = Math.sin(this.time * 3.0 + i * 0.35);
-      holder.rotation.y = holder.userData.baseAngle + twistAmount;
-      const openScale = 0.88 + (spec * 0.35 + bass * 0.22 + beatImpulse * 0.14) * gain;
-      const hScale = 0.85 + (mid * 0.42 + wave * 0.08 + beatImpulse * 0.15) * gain;
-      holder.scale.set(openScale, hScale, openScale);
-    });
-
-    this.oculusGroup.position.y = 21.5 + (mid * 4.5 + beatImpulse * 2.2) * gain;
-    this.oculusGroup.rotation.y -= dt * (0.6 + high * 1.5);
-    const ocScale = 0.9 + (bass * 0.4 + beatImpulse * 0.25) * gain;
-    this.oculusGroup.scale.setScalar(ocScale);
-
-    this.lightShaft.scale.set(1 + bass * 0.65 * gain, 1 + mid * 0.3, 1 + bass * 0.65 * gain);
-
-    this.terraces.forEach((step, idx) => {
-      const heave = Math.sin(this.time * 2.5 - idx * 0.6) * 0.25 + sub * (6 - idx) * 0.22 * gain;
-      step.position.y = 0.3 + (5 - idx) * 0.24 + Math.max(0, heave);
-    });
-  }
-
-  _updateCitadel(dt, sub, bass, mid, high, beatImpulse, snareImpulse, spectrum, gain) {
-    this.obeliskCoreMat.color.copy(this._stoneCol);
-    this.obeliskSeamMat.emissive.copy(this._primaryCol);
-    this.obeliskSeamMat.emissiveIntensity = 1.6 + (bass * 2.5 + beatImpulse * 2.2) * gain;
-    this.haloRingMat.color.copy(this._stoneCol);
-    this.haloRingMat.emissive.copy(this._secondaryCol);
-    this.haloRingMat.emissiveIntensity = 0.4 + (high * 1.8 + snareImpulse * 1.6) * gain;
-
-    // Fracture & levitate obelisk slabs on bass
-    this.obeliskSlabs.forEach((slab, i) => {
-      const sep = (sub * 0.75 + beatImpulse * 0.55) * gain * i * 0.38;
-      const hover = Math.sin(this.time * 1.8 + i * 0.4) * 0.28;
-      slab.position.y = slab.userData.baseY + sep + hover;
-      slab.rotation.y = this.time * (0.25 + (i % 2 === 0 ? 0.12 : -0.12)) + snareImpulse * 0.35 * (i % 2 ? 1 : -1);
-      const pulse = 1 + (spectrum[(i * 4) % 60] * 0.22 + beatImpulse * 0.12) * gain;
-      slab.scale.set(pulse, 1, pulse);
-    });
-
-    // Gimbal counter-rotating architectural rings
-    this.citadelRings.forEach((ring, idx) => {
-      const sp = ring.userData.speed * (1 + (mid * 2.2 + beatImpulse * 1.4) * gain);
-      ring.rotation.z += dt * sp;
-      ring.rotation.x = Math.sin(this.time * 0.55 + idx * 1.2) * (0.55 + mid * 0.35);
-      ring.rotation.y = Math.cos(this.time * 0.42 + idx * 0.9) * (0.55 + bass * 0.3);
-      const rScale = 1 + (bass * 0.12 + beatImpulse * 0.08) * gain;
-      ring.scale.setScalar(rScale);
-    });
-
-    // Orbiting monolith shard columns
-    for (let i = 0; i < this.shardSpecs.length; i++) {
-      const s = this.shardSpecs[i];
-      s.angle += dt * s.speed * (1 + (mid * 1.5 + beatImpulse * 1.2) * gain);
-      const spec = spectrum[s.bin] || 0;
-      const r = s.radius + (bass * 4.5 + beatImpulse * 3.0) * gain;
-      const y = s.baseY + Math.sin(this.time * 2.0 + i * 0.5) * 2.2 + spec * 7.5 * gain;
-
-      this._dummy.position.set(Math.cos(s.angle) * r, y, Math.sin(s.angle) * r);
-      this._dummy.rotation.set(0.18 * snareImpulse, -s.angle, 0.22 * mid);
-      this._dummy.scale.set(1, s.scaleY * (0.8 + spec * 1.3 * gain), 1);
-      this._dummy.updateMatrix();
-      this.shardMesh.setMatrixAt(i, this._dummy.matrix);
-    }
-    this.shardMesh.instanceMatrix.needsUpdate = true;
-  }
-
-  _updateParticlesAndShockwaves(dt, sub, high, beatImpulse, gain) {
-    this.particleMat.color.copy(this._accentCol);
-    this.particleMat.opacity = 0.45 + high * 0.45;
-    const pos = this.particles.geometry.attributes.position;
-    const speedBoost = 1 + (sub * 2.5 + beatImpulse * 3.2) * gain;
-    for (let i = 0; i < pos.count; i++) {
-      let y = pos.getY(i) + dt * this.particleSpeeds[i] * speedBoost;
-      if (y > 46) y = 0.5;
-      pos.setY(i, y);
-    }
-    pos.needsUpdate = true;
-    this.particles.rotation.y += dt * 0.04;
-
-    // Trigger shockwave on strong kick hit
-    if (beatImpulse > 0.85 && this.time - this._lastWaveTrigger > 0.32) {
-      const w = this.shockwaves[this._nextWave];
-      w.userData.age = 0;
-      w.material.color.copy(this._primaryCol);
-      this._nextWave = (this._nextWave + 1) % this.shockwaves.length;
-      this._lastWaveTrigger = this.time;
-    }
-
-    this.shockwaves.forEach((w) => {
-      if (w.userData.age < w.userData.maxAge) {
-        w.userData.age += dt;
-        const p = w.userData.age / w.userData.maxAge;
-        const radius = 4 + p * 52;
-        w.scale.setScalar(radius);
-        w.material.opacity = (1 - p) * (1 - p) * 0.55;
-      } else {
-        w.material.opacity = 0;
-      }
-    });
-  }
-
-  _updateCamera(dt, beatImpulse, energy) {
-    if (!this.autoCamera || this._userInteracting) return;
-
-    const t = this.time;
-    let targetPos = new THREE.Vector3(34, 18, 42);
-    let lookAt = new THREE.Vector3(0, 10, 0);
-
-    if (this.cameraPreset === 'lowSweep') {
-      const a = t * 0.16;
-      const r = 49 - beatImpulse * 2.2;
-      targetPos.set(Math.cos(a) * r, 13.5 + Math.sin(t * 0.35) * 4.0, Math.sin(a) * r);
-      lookAt.set(0, 11.5, 0);
-    } else if (this.cameraPreset === 'spiralRise') {
-      const a = t * 0.24;
-      const r = 42 + Math.sin(t * 0.3) * 8 - beatImpulse * 2.0;
-      targetPos.set(Math.cos(a) * r, 18 + Math.sin(t * 0.4) * 9, Math.sin(a) * r);
-      lookAt.set(0, 12, 0);
-    } else if (this.cameraPreset === 'oculusDive') {
-      const a = t * 0.2;
-      const r = 30 + Math.cos(t * 0.35) * 7;
-      targetPos.set(Math.cos(a) * r, 25 + Math.sin(t * 0.45) * 6, Math.sin(a) * r);
-      lookAt.set(0, 13, 0);
-    } else {
-      // heroOrbit
-      const a = t * 0.28;
-      const r = 54 - energy * 6 - beatImpulse * 2.5;
-      targetPos.set(Math.cos(a) * r, 22 + Math.sin(t * 0.5) * 7, Math.sin(a) * r);
-      lookAt.set(0, 12, 0);
-    }
-
-    const smooth = Math.min(1, dt * 1.8);
-    this.camera.position.lerp(targetPos, smooth);
-    this.controls.target.lerp(lookAt, smooth);
+    this.renderer.render(this.scene, this.camera);
   }
 }
