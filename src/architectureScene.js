@@ -409,8 +409,7 @@ export class ArchitectureScene {
       clippingPlanes: planes,
     });
     this.rugMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(0xd9d2c5),
-      map: this.pbrPacks.rug.map,
+      color: new THREE.Color(0x5a554d),
       normalMap: this.pbrPacks.rug.normalMap,
       normalScale: new THREE.Vector2(0.65, 0.65),
       roughnessMap: this.pbrPacks.rug.roughnessMap,
