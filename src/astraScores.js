@@ -241,6 +241,7 @@ export function interpretBriefLocally(brief) {
 
   let form = 'pavilion';
   if (/castle|fortress|citadel|palace|medieval|keep/.test(b)) form = 'castle';
+  else if (/apartment|condo|flat|townhouse|brownstone|hotel|dorm|loft|building|office|cafe|bakery|shop|store|restaurant/.test(b)) form = 'apartment';
   else if (/house|home|villa|cottage|cabin|mansion|bungalow|residence|chalet|farmhouse|estate|manor/.test(b)) form = 'house';
   else if (/amphitheater|theater|arena|stadium|colosseum|bowl|rings/.test(b)) form = 'amphitheater';
   else if (/ziggurat|pyramid|stepped|terrace|aztec|mayan|babel/.test(b)) form = 'ziggurat';
@@ -251,20 +252,24 @@ export function interpretBriefLocally(brief) {
   else if (/courtyard|cloister|plaza|atrium|garden|patio|bathhouse/.test(b)) form = 'courtyard';
 
   let roofStyle = form === 'house' ? 'gable' : 'flat';
-  if (/flat roof|modern house|modern villa|minimalist/.test(b)) roofStyle = 'flat';
+  if (/flat roof|modern house|modern villa|minimalist|apartment|brownstone|townhouse|hotel/.test(b)) roofStyle = 'flat';
   else if (/dome|pantheon|observatory|greenhouse|cupola|rotunda/.test(b)) roofStyle = 'dome';
   else if (/vault|barrel|tunnel|arch roof|curved roof|shell|hangar/.test(b)) roofStyle = 'vault';
   else if (/gable|pitched|a-frame|chapel|house|home|cabin|cottage|chalet|tea house|pagoda|barn|triangle/.test(b)) roofStyle = 'gable';
   else if (/ring|oculus|donut|circular roof|halo/.test(b)) roofStyle = 'ring';
   else if (/stepped|ziggurat|pyramid|tiered/.test(b)) roofStyle = 'stepped';
 
-  let waterStyle = form === 'house' || form === 'castle' ? 'none' : 'pool';
+  let waterStyle = form === 'house' || form === 'castle' || form === 'apartment' ? 'none' : 'pool';
   if (/no water|dry|desert|mountain|cliff/.test(b)) waterStyle = 'none';
   else if (/moat|island|surrounded|lake|floating|bridge|lagoon/.test(b)) waterStyle = 'moat';
   else if (/round pool|circular|rotunda|amphitheater|tower|fountain/.test(b)) waterStyle = 'circular';
   else if (/pool|water|pond|reflecting|swimming/.test(b)) waterStyle = 'pool';
 
-  let stories = form === 'house' && /mansion|villa|estate|manor|two|double|big|large/.test(b) ? 2 : 1;
+  const hasBalcony = /balcony|balconies|terrace|veranda|porch|deck/.test(b);
+  const hasFlowers = /flower|flowers|floral|bloom|blooms|rose|roses|lavender|tulip|planter|planters|flowerbox|vine|vines|ivy|botanical|garden/.test(b);
+  const hasAwning = /cafe|coffee|bakery|shop|store|restaurant|bistro|awning/.test(b);
+
+  let stories = form === 'apartment' ? 3 : form === 'house' && /mansion|villa|estate|manor|two|double|big|large/.test(b) ? 2 : 1;
   const numMatch = b.match(/(\d+)\s*(story|stories|floor|floors|level|levels|tier|tiers)/);
   if (numMatch) {
     stories = Math.max(1, Math.min(14, parseInt(numMatch[1], 10)));
@@ -275,6 +280,7 @@ export function interpretBriefLocally(brief) {
   } else if (/multi|stacked|two|double|gallery|museum|library/.test(b)) {
     stories = 2;
   }
+  if (hasBalcony && stories < 2) stories = 2;
 
   const twistDeg = /twist|spiral|helix|rotate|swirl/.test(b) ? 10 + Math.floor(rand(4) * 8) : 0;
   const colMatch = b.match(/(\d+)\s*(column|columns|pillar|pillars|arch|arches)/);
@@ -293,7 +299,7 @@ export function interpretBriefLocally(brief) {
 
   const hasGates = /gate|gates|fence|fenced|walled|perimeter|driveway|iron gate|entrance gate|portcullis|estate|manor|castle/.test(b);
   const hasChimney = /chimney|fireplace|hearth/.test(b) || (form === 'house' && !/modern|minimalist/.test(b));
-  const hasBalcony = /balcony|balconies|terrace|veranda|porch|deck/.test(b) || (form === 'house' && stories >= 2);
+  const finalBalcony = hasBalcony || form === 'apartment' || (form === 'house' && stories >= 2);
   const hasTrees = /tree|trees|garden|cypress|forest|park|plants|greenery|hedge|hedges|yard|lawn|villa|estate/.test(b) || (form === 'house' && hasGates);
   const hasFountain = /fountain/.test(b);
   const hasTurrets = form === 'castle' || /turret|turrets|battlement|fortress/.test(b);
@@ -309,7 +315,9 @@ export function interpretBriefLocally(brief) {
     twistDeg,
     hasGates,
     hasChimney,
-    hasBalcony,
+    hasBalcony: finalBalcony,
+    hasFlowers,
+    hasAwning,
     hasTrees,
     hasFountain,
     hasTurrets,
@@ -323,11 +331,13 @@ export function interpretBriefLocally(brief) {
   };
 
   const builtTags = [
-    form.charAt(0).toUpperCase() + form.slice(1),
+    `${stories > 1 ? `${stories}-story ` : ''}${form}`,
     roofStyle !== 'flat' ? `${roofStyle} roof` : null,
-    hasGates ? 'stone wall & bronze gates' : null,
+    hasGates ? 'stone wall & wrought-iron gates' : null,
     hasTurrets ? 'corner turrets' : null,
-    hasBalcony ? 'balcony' : null,
+    finalBalcony ? 'cantilevered balconies' : null,
+    hasFlowers ? 'terracotta flower boxes & blooms' : null,
+    hasAwning ? 'storefront awning' : null,
     hasChimney ? 'chimney' : null,
     hasFountain ? 'fountain' : null,
     hasTrees ? 'cypress garden' : null,

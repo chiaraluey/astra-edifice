@@ -18,6 +18,7 @@ const state = {
   drawerOpen: false,
   hudHidden: false,
   hasServerKey: false,
+  serverKeyFailed: false,
   busy: false,
   status: '',
   statusError: false,
@@ -257,6 +258,14 @@ async function generateFromBrief(rawBrief) {
   const brief = (rawBrief || '').trim();
   if (!brief) return;
 
+  const userKey = els.apiKeyInput.value.trim();
+  if (!userKey && (!state.hasServerKey || state.serverKeyFailed)) {
+    applySpecToUI(interpretBriefLocally(brief));
+    state.status = 'Built locally.';
+    syncStatus();
+    return;
+  }
+
   state.busy = true;
   state.statusError = false;
   state.status = 'Designing…';
@@ -265,14 +274,14 @@ async function generateFromBrief(rawBrief) {
 
   try {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 3500);
+    const timer = setTimeout(() => ctrl.abort(), 1800);
     const resp = await fetch('/api/astra-design', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: ctrl.signal,
       body: JSON.stringify({
         brief,
-        apiKey: els.apiKeyInput.value.trim() || undefined,
+        apiKey: userKey || undefined,
       }),
     });
     clearTimeout(timer);
@@ -281,8 +290,9 @@ async function generateFromBrief(rawBrief) {
     applySpecToUI(data.spec);
     state.status = `Generated with ${data.model}.`;
   } catch (err) {
+    if (!userKey) state.serverKeyFailed = true;
     applySpecToUI(interpretBriefLocally(brief));
-    state.status = `Built locally.`;
+    state.status = 'Built locally.';
   } finally {
     state.busy = false;
     els.btnQuickBuild.textContent = 'Build';

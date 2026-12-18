@@ -319,6 +319,21 @@ export class ArchitectureScene {
       clipShadows: true,
     });
 
+    this.terracottaMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(0xb46244),
+      roughness: 0.82,
+      metalness: 0.02,
+      clippingPlanes: planes,
+      clipShadows: true,
+    });
+
+    this.flowerMats = [
+      new THREE.MeshStandardMaterial({ color: new THREE.Color(0xd96b78), roughness: 0.72, clippingPlanes: planes }), // rose
+      new THREE.MeshStandardMaterial({ color: new THREE.Color(0xe8a848), roughness: 0.72, clippingPlanes: planes }), // marigold
+      new THREE.MeshStandardMaterial({ color: new THREE.Color(0x9a7ec4), roughness: 0.72, clippingPlanes: planes }), // lavender
+      new THREE.MeshStandardMaterial({ color: new THREE.Color(0xf6ead6), roughness: 0.72, clippingPlanes: planes }), // cream bloom
+    ];
+
     this.waterMeshes = [];
   }
 
@@ -735,33 +750,55 @@ export class ArchitectureScene {
     }
     g.add(this._registerLayer(base, 0, 'custom'));
 
+    // Helper to build a terracotta planter box overflowing with foliage + colorful flowers
+    const addFlowerBox = (parent, width, x, y, z) => {
+      this._addBlock(parent, width, 0.34, 0.38, x, y + 0.17, z, this.terracottaMat);
+      const count = Math.max(4, Math.round(width * 3.2));
+      for (let i = 0; i < count; i++) {
+        const fx = x - width * 0.44 + (i / Math.max(1, count - 1)) * (width * 0.88);
+        const fz = z + ((i % 2) * 0.1 - 0.05);
+        // Lush green foliage tuft
+        const leaf = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22 + (i % 3) * 0.03, 0), this.foliageMat);
+        leaf.position.set(fx, y + 0.42, fz);
+        leaf.castShadow = true;
+        parent.add(leaf);
+        // Colorful flower clusters bursting above the foliage
+        const bloom = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(0.14, 0),
+          this.flowerMats[i % this.flowerMats.length]
+        );
+        bloom.position.set(fx + ((i % 3) - 1) * 0.05, y + 0.58 + (i % 2) * 0.08, fz + 0.06);
+        parent.add(bloom);
+      }
+    };
+
     // Primary Architectural Massing by Form
     let topY = 5.6;
 
-    if (bp.form === 'house' || bp.form === 'castle') {
-      const floorH = bp.form === 'castle' ? 5.2 : 3.8;
-      const numFloors = Math.min(3, Math.max(1, stories));
-      const hw = W * 0.78;
+    if (bp.form === 'house' || bp.form === 'castle' || bp.form === 'apartment') {
+      const floorH = bp.form === 'castle' ? 5.2 : bp.form === 'apartment' ? 3.5 : 3.8;
+      const numFloors = bp.form === 'apartment' ? Math.min(5, Math.max(2, stories)) : Math.min(3, Math.max(1, stories));
+      const hw = bp.form === 'apartment' ? Math.min(16, W * 0.78) : W * 0.78;
       const hd = D * 0.64;
-      const houseZ = -2.2;
+      const houseZ = -1.6;
 
       for (let s = 0; s < numFloors; s++) {
         const fl = new THREE.Group();
         const y0 = 1.1 + s * floorH;
-        const w = hw * (s === 0 ? 1 : 0.94);
-        const d = hd * (s === 0 ? 1 : 0.92);
+        const w = hw * (bp.form === 'apartment' ? 1 : s === 0 ? 1 : 0.94);
+        const d = hd * (bp.form === 'apartment' ? 1 : s === 0 ? 1 : 0.92);
 
         // Solid architectural walls (back, left, right, front spandrel/lintels)
         this._addBlock(fl, w, floorH, 0.48, 0, y0 + floorH * 0.5, houseZ - d * 0.5, this.primaryStoneMat);
         this._addBlock(fl, 0.48, floorH, d, -w * 0.5, y0 + floorH * 0.5, houseZ, this.primaryStoneMat);
         this._addBlock(fl, 0.48, floorH, d, w * 0.5, y0 + floorH * 0.5, houseZ, this.primaryStoneMat);
         // Front wall with framed windows & central timber door
-        this._addBlock(fl, w, 0.78, 0.48, 0, y0 + floorH - 0.39, houseZ + d * 0.5, this.primaryStoneMat);
-        this._addBlock(fl, w, 0.72, 0.48, 0, y0 + 0.36, houseZ + d * 0.5, this.primaryStoneMat);
+        this._addBlock(fl, w, 0.72, 0.48, 0, y0 + floorH - 0.36, houseZ + d * 0.5, this.primaryStoneMat);
+        this._addBlock(fl, w, 0.68, 0.48, 0, y0 + 0.34, houseZ + d * 0.5, this.primaryStoneMat);
         // Warm recessed interior room backing
         this._addBlock(fl, w - 1.0, floorH - 0.5, 0.14, 0, y0 + floorH * 0.5, houseZ + d * 0.5 - 1.4, this.warmInteriorMat, false, false);
         // Glazing behind front facade
-        this._addBlock(fl, w - 0.8, floorH - 0.9, 0.06, 0, y0 + floorH * 0.5, houseZ + d * 0.5 - 0.18, this.glassMat, false, false);
+        this._addBlock(fl, w - 0.8, floorH - 0.85, 0.06, 0, y0 + floorH * 0.5, houseZ + d * 0.5 - 0.18, this.glassMat, false, false);
 
         // Mullions & window bays across front facade
         const bays = Math.max(3, Math.round(w / 3.2));
@@ -770,32 +807,48 @@ export class ArchitectureScene {
           this._addBlock(fl, 0.56, floorH, 0.52, bx, y0 + floorH * 0.5, houseZ + d * 0.5, this.primaryStoneMat);
           if (b < bays) {
             const cx = bx + w / (bays * 2);
-            // Bronze window frame + cross mullion
             this._addBlock(fl, w / bays - 0.6, 0.08, 0.16, cx, y0 + floorH * 0.52, houseZ + d * 0.5 - 0.06, this.ironMat);
-            this._addBlock(fl, 0.07, floorH - 1.4, 0.16, cx, y0 + floorH * 0.52, houseZ + d * 0.5 - 0.06, this.ironMat);
+            this._addBlock(fl, 0.07, floorH - 1.3, 0.16, cx, y0 + floorH * 0.52, houseZ + d * 0.5 - 0.06, this.ironMat);
           }
         }
 
         // Ground-floor front entry door + portico canopy + stone steps
         if (s === 0) {
-          this._addBlock(fl, 2.2, 2.9, 0.24, 0, y0 + 1.48, houseZ + d * 0.5 + 0.05, this.woodMat);
-          this._addBlock(fl, 2.5, 0.16, 0.42, 0, y0 + 3.02, houseZ + d * 0.5 + 0.12, this.ironMat);
-          // Portico canopy over front door
-          this._addBlock(fl, 4.2, 0.26, 2.2, 0, y0 + 3.45, houseZ + d * 0.5 + 1.1, this.primaryStoneMat);
-          this._addBlock(fl, 0.24, 3.4, 0.24, -1.75, y0 + 1.7, houseZ + d * 0.5 + 1.9, this.primaryStoneMat);
-          this._addBlock(fl, 0.24, 3.4, 0.24, 1.75, y0 + 1.7, houseZ + d * 0.5 + 1.9, this.primaryStoneMat);
-          // Stone entry walkway leading from front door out to the gates
-          this._addBlock(fl, 3.4, 0.14, D * 0.72, 0, 1.12, houseZ + d * 0.5 + D * 0.36, this.secondaryStoneMat);
+          this._addBlock(fl, 2.2, 2.8, 0.24, 0, y0 + 1.42, houseZ + d * 0.5 + 0.05, this.woodMat);
+          this._addBlock(fl, 2.5, 0.16, 0.42, 0, y0 + 2.9, houseZ + d * 0.5 + 0.12, this.ironMat);
+          // Portico canopy / storefront awning over front door
+          const canopyW = bp.hasAwning ? w * 0.85 : 4.2;
+          this._addBlock(fl, canopyW, 0.26, 2.3, 0, y0 + 3.22, houseZ + d * 0.5 + 1.15, bp.hasAwning ? this.terracottaMat : this.primaryStoneMat);
+          this._addBlock(fl, 0.22, 3.2, 0.22, -1.75, y0 + 1.6, houseZ + d * 0.5 + 1.9, this.primaryStoneMat);
+          this._addBlock(fl, 0.22, 3.2, 0.22, 1.75, y0 + 1.6, houseZ + d * 0.5 + 1.9, this.primaryStoneMat);
+          // Stone entry walkway
+          this._addBlock(fl, 3.4, 0.14, D * 0.65, 0, 1.12, houseZ + d * 0.5 + D * 0.32, this.secondaryStoneMat);
+          // Flanking flower planters beside the front entrance when flowers requested
+          if (bp.hasFlowers) {
+            addFlowerBox(fl, 2.8, -3.6, y0 + 0.02, houseZ + d * 0.5 + 0.85);
+            addFlowerBox(fl, 2.8, 3.6, y0 + 0.02, houseZ + d * 0.5 + 0.85);
+          }
         }
 
-        // Upper-floor cantilevered balcony with wrought-iron railings
+        // Upper-floor cantilevered balconies with wrought-iron railings + flower boxes!
         if (bp.hasBalcony && s > 0) {
-          this._addBlock(fl, w * 0.72, 0.24, 2.2, 0, y0 + 0.12, houseZ + d * 0.5 + 1.1, this.primaryStoneMat);
-          this._addBlock(fl, w * 0.72, 0.08, 0.08, 0, y0 + 1.12, houseZ + d * 0.5 + 2.12, this.ironMat);
-          const railPosts = 10;
+          const balcW = w * 0.78;
+          const balcZ = houseZ + d * 0.5 + 1.15;
+          this._addBlock(fl, balcW, 0.26, 2.3, 0, y0 + 0.13, balcZ, this.primaryStoneMat);
+          // Front & side wrought-iron railing top bar
+          this._addBlock(fl, balcW, 0.08, 0.08, 0, y0 + 1.16, balcZ + 1.08, this.ironMat);
+          this._addBlock(fl, 0.08, 0.08, 2.2, -balcW * 0.5, y0 + 1.16, balcZ, this.ironMat);
+          this._addBlock(fl, 0.08, 0.08, 2.2, balcW * 0.5, y0 + 1.16, balcZ, this.ironMat);
+          const railPosts = 14;
           for (let r = 0; r <= railPosts; r++) {
-            const rx = -w * 0.36 + (r / railPosts) * (w * 0.72);
-            this._addBlock(fl, 0.05, 0.96, 0.05, rx, y0 + 0.64, houseZ + d * 0.5 + 2.12, this.ironMat);
+            const rx = -balcW * 0.5 + (r / railPosts) * balcW;
+            this._addBlock(fl, 0.05, 0.98, 0.05, rx, y0 + 0.66, balcZ + 1.08, this.ironMat);
+          }
+          // Terracotta flower boxes brimming with colorful blooms right along the balcony railing!
+          if (bp.hasFlowers) {
+            addFlowerBox(fl, balcW * 0.28, -balcW * 0.31, y0 + 0.26, balcZ + 0.84);
+            addFlowerBox(fl, balcW * 0.28, 0, y0 + 0.26, balcZ + 0.84);
+            addFlowerBox(fl, balcW * 0.28, balcW * 0.31, y0 + 0.26, balcZ + 0.84);
           }
         }
 
@@ -803,7 +856,20 @@ export class ArchitectureScene {
         if (s > 0) {
           this._addBlock(fl, w + 0.8, 0.36, d + 0.8, 0, y0, houseZ, this.primaryStoneMat);
         }
-        g.add(this._registerLayer(fl, 1.0 + s * 0.9, 'custom'));
+        g.add(this._registerLayer(fl, 1.0 + s * 0.7, 'custom'));
+      }
+
+      // Rooftop parapet wall + rooftop flower garden on apartment buildings
+      if (bp.form === 'apartment') {
+        const paraG = new THREE.Group();
+        const py = 1.1 + numFloors * floorH;
+        this._addBlock(paraG, hw + 0.8, 0.9, 0.35, 0, py + 0.45, houseZ + hd * 0.5 + 0.2, this.primaryStoneMat);
+        this._addBlock(paraG, hw + 0.8, 0.9, 0.35, 0, py + 0.45, houseZ - hd * 0.5 - 0.2, this.primaryStoneMat);
+        if (bp.hasFlowers) {
+          addFlowerBox(paraG, hw * 0.42, -hw * 0.24, py + 0.9, houseZ + hd * 0.5 + 0.2);
+          addFlowerBox(paraG, hw * 0.42, hw * 0.24, py + 0.9, houseZ + hd * 0.5 + 0.2);
+        }
+        g.add(this._registerLayer(paraG, 2.8, 'custom'));
       }
 
       // Corner castle turrets & battlements
@@ -1043,10 +1109,15 @@ export class ArchitectureScene {
       torus.castShadow = true;
       roof.add(torus);
     } else if (bp.roofStyle !== 'stepped') {
-      // Sculptural cantilevered flat slab with coffered ribs
-      this._addBlock(roof, W + 4.4, 0.54, D * 0.88 + 3.2, 0, 0.25, 0, this.primaryStoneMat);
-      for (let r = -4; r <= 4; r++) {
-        this._addBlock(roof, 0.16, 0.22, D * 0.78, r * (W * 0.11), -0.1, 0, this.secondaryStoneMat);
+      if (bp.form === 'apartment') {
+        const hw = Math.min(16, W * 0.78);
+        this._addBlock(roof, hw + 1.2, 0.44, D * 0.64 + 1.2, 0, 0.22, -1.6, this.primaryStoneMat);
+      } else {
+        // Sculptural cantilevered flat slab with coffered ribs
+        this._addBlock(roof, W + 4.4, 0.54, D * 0.88 + 3.2, 0, 0.25, 0, this.primaryStoneMat);
+        for (let r = -4; r <= 4; r++) {
+          this._addBlock(roof, 0.16, 0.22, D * 0.78, r * (W * 0.11), -0.1, 0, this.secondaryStoneMat);
+        }
       }
     }
 
