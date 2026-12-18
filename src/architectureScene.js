@@ -89,6 +89,15 @@ export class ArchitectureScene {
     this.controls.maxPolarAngle = Math.PI * 0.492;
     this.controls.update();
 
+    this.walkMode = false;
+    this.walkFloor = 0;
+    this.walkYaw = 0;
+    this.walkPitch = -0.04;
+    this.walkKeys = {};
+    this._draggingWalk = false;
+    this._lastPointer = { x: 0, y: 0 };
+    this._initWalkControls();
+
     // Live 3D Section-Cut Clipping Plane
     this.clipPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 28);
 
@@ -334,6 +343,43 @@ export class ArchitectureScene {
       new THREE.MeshStandardMaterial({ color: new THREE.Color(0xf6ead6), roughness: 0.72, clippingPlanes: planes }), // cream bloom
     ];
 
+    // Interior furniture & finish materials
+    this.oakFloorMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(0xb68f67),
+      roughness: 0.56,
+      metalness: 0.04,
+      clippingPlanes: planes,
+    });
+    this.linenMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(0xebe5da),
+      roughness: 0.92,
+      metalness: 0.0,
+      clippingPlanes: planes,
+    });
+    this.walnutMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(0x523826),
+      roughness: 0.52,
+      metalness: 0.06,
+      clippingPlanes: planes,
+    });
+    this.marbleMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(0xf3f0ea),
+      roughness: 0.22,
+      metalness: 0.05,
+      clippingPlanes: planes,
+    });
+    this.rugMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(0xd2c8b8),
+      roughness: 0.98,
+      metalness: 0.0,
+      clippingPlanes: planes,
+    });
+    this.artMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(0xc96b4b),
+      roughness: 0.7,
+      clippingPlanes: planes,
+    });
+
     this.waterMeshes = [];
   }
 
@@ -470,8 +516,9 @@ export class ArchitectureScene {
     curveWall.receiveShadow = true;
     structure.add(curveWall);
 
-    // Warm recessed interior linear light wash (reflects beautifully on water)
+    // Warm recessed interior linear light wash + furnished living room & kitchen inside!
     this._addBlock(structure, 16.8, 4.2, 0.16, 0, 3.85, -7.18, this.warmInteriorMat, false, false);
+    this._buildFurnishedInterior(structure, 16.6, 5.4, 1.48, -4.4, 0);
     this._addBlock(structure, 18.0, 4.8, 0.08, 0, 3.9, -1.6, this.glassMat, false, false);
     for (let m = -4; m <= 4; m++) {
       this._addBlock(structure, 0.07, 4.88, 0.16, m * 2.25, 3.9, -1.6, this.darkFrameMat);
@@ -689,6 +736,121 @@ export class ArchitectureScene {
     return g;
   }
 
+  // ==================== WALKABLE FURNISHED INTERIOR BUILDER ====================
+  _buildFurnishedInterior(parent, w, d, yFloor, zCenter, floorIndex = 0) {
+    // Warm oak wood floor plank surface
+    this._addBlock(parent, w - 0.8, 0.08, d - 0.8, 0, yFloor + 0.04, zCenter, this.oakFloorMat, false, true);
+
+    const halfW = (w - 1.6) * 0.5;
+    const backZ = zCenter - d * 0.5 + 0.9;
+
+    if (floorIndex === 0) {
+      // ---------- LIVING ROOM (Left Zone) ----------
+      const lx = -halfW * 0.5;
+      const lz = zCenter + 0.1;
+
+      // Woven area rug
+      this._addBlock(parent, Math.min(5.2, halfW * 0.95), 0.04, Math.min(3.8, d * 0.52), lx, yFloor + 0.1, lz, this.rugMat, false, true);
+
+      // L-shaped linen sofa facing the front windows
+      this._addBlock(parent, 3.4, 0.44, 1.05, lx, yFloor + 0.34, lz - 1.15, this.linenMat);
+      this._addBlock(parent, 3.4, 0.48, 0.24, lx, yFloor + 0.72, lz - 1.56, this.linenMat);
+      this._addBlock(parent, 0.24, 0.42, 1.05, lx - 1.58, yFloor + 0.58, lz - 1.15, this.linenMat);
+      this._addBlock(parent, 0.24, 0.42, 1.05, lx + 1.58, yFloor + 0.58, lz - 1.15, this.linenMat);
+      // Chaise lounge wing
+      this._addBlock(parent, 1.05, 0.44, 1.85, lx - 1.18, yFloor + 0.34, lz + 0.2, this.linenMat);
+      // Accent throw pillows
+      this._addBlock(parent, 0.42, 0.36, 0.16, lx - 1.1, yFloor + 0.74, lz - 1.32, this.terracottaMat);
+      this._addBlock(parent, 0.42, 0.36, 0.16, lx + 1.05, yFloor + 0.74, lz - 1.32, this.terracottaMat);
+
+      // Low walnut coffee table + ceramic vessel
+      this._addBlock(parent, 1.75, 0.08, 0.95, lx + 0.25, yFloor + 0.44, lz + 0.15, this.walnutMat);
+      this._addBlock(parent, 0.08, 0.36, 0.08, lx - 0.5, yFloor + 0.22, lz - 0.22, this.ironMat);
+      this._addBlock(parent, 0.08, 0.36, 0.08, lx + 1.0, yFloor + 0.22, lz - 0.22, this.ironMat);
+      this._addBlock(parent, 0.08, 0.36, 0.08, lx - 0.5, yFloor + 0.22, lz + 0.52, this.ironMat);
+      this._addBlock(parent, 0.08, 0.36, 0.08, lx + 1.0, yFloor + 0.22, lz + 0.52, this.ironMat);
+      const vase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.28, 14), this.terracottaMat);
+      vase.position.set(lx + 0.3, yFloor + 0.62, lz + 0.12);
+      parent.add(vase);
+
+      // Sculptural brass floor lamp with warm glowing shade
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.85, 10), this.accentMetalMat);
+      pole.position.set(lx + 2.05, yFloor + 1.0, lz - 1.25);
+      parent.add(pole);
+      const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 0.36, 16), this.warmInteriorMat);
+      shade.position.set(lx + 2.05, yFloor + 1.92, lz - 1.25);
+      parent.add(shade);
+
+      // Framed painting on the back wall
+      this._addBlock(parent, 2.2, 1.35, 0.06, lx, yFloor + 2.15, backZ - 0.52, this.walnutMat);
+      this._addBlock(parent, 1.98, 1.14, 0.07, lx, yFloor + 2.15, backZ - 0.5, this.artMat, false, false);
+
+      // ---------- KITCHEN & DINING (Right Zone) ----------
+      const kx = halfW * 0.5;
+      // Back walnut cabinetry & honed marble countertop
+      this._addBlock(parent, Math.min(4.6, halfW * 0.9), 0.9, 0.75, kx, yFloor + 0.53, backZ, this.walnutMat);
+      this._addBlock(parent, Math.min(4.7, halfW * 0.92), 0.08, 0.82, kx, yFloor + 1.02, backZ, this.marbleMat);
+      // Matte-black faucet + sink recess
+      this._addBlock(parent, 0.78, 0.04, 0.48, kx, yFloor + 1.06, backZ, this.ironMat);
+      this._addBlock(parent, 0.04, 0.36, 0.04, kx, yFloor + 1.24, backZ - 0.24, this.ironMat);
+      this._addBlock(parent, 0.04, 0.04, 0.22, kx, yFloor + 1.4, backZ - 0.14, this.ironMat);
+      // Floating oak upper kitchen shelves
+      this._addBlock(parent, Math.min(3.8, halfW * 0.76), 0.07, 0.34, kx, yFloor + 1.88, backZ - 0.18, this.oakFloorMat);
+      this._addBlock(parent, Math.min(3.8, halfW * 0.76), 0.07, 0.34, kx, yFloor + 2.38, backZ - 0.18, this.oakFloorMat);
+
+      // Honed marble kitchen island + 3 barstools
+      const iz = backZ + 1.95;
+      this._addBlock(parent, Math.min(3.6, halfW * 0.72), 0.92, 1.08, kx, yFloor + 0.54, iz, this.walnutMat);
+      this._addBlock(parent, Math.min(3.8, halfW * 0.76), 0.1, 1.22, kx, yFloor + 1.05, iz, this.marbleMat);
+      for (let s = -1; s <= 1; s++) {
+        const sx = kx + s * 1.02;
+        const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 0.07, 14), this.oakFloorMat);
+        stool.position.set(sx, yFloor + 0.72, iz + 0.86);
+        parent.add(stool);
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.68, 8), this.ironMat);
+        leg.position.set(sx, yFloor + 0.36, iz + 0.86);
+        parent.add(leg);
+        // Glowing brass pendant light hanging over the island
+        const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.1, 6), this.ironMat);
+        cord.position.set(sx, yFloor + 2.95, iz);
+        parent.add(cord);
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), this.warmInteriorMat);
+        bulb.position.set(sx, yFloor + 2.38, iz);
+        parent.add(bulb);
+      }
+
+      // Warm interior point light illuminating living room & kitchen
+      const roomLight = new THREE.PointLight(0xffdfb8, 12, 20, 1.6);
+      roomLight.position.set(0, yFloor + 2.9, zCenter);
+      parent.add(roomLight);
+    } else {
+      // ---------- UPPER FLOOR: BEDROOM & LOUNGE ----------
+      const bx = -halfW * 0.42;
+      // Platform oak bed + linen mattress + headboard + pillows
+      this._addBlock(parent, 2.35, 0.34, 2.5, bx, yFloor + 0.24, backZ + 1.05, this.walnutMat);
+      this._addBlock(parent, 2.15, 0.28, 2.3, bx, yFloor + 0.54, backZ + 1.05, this.linenMat);
+      this._addBlock(parent, 2.5, 1.15, 0.16, bx, yFloor + 0.85, backZ - 0.15, this.walnutMat);
+      this._addBlock(parent, 0.72, 0.2, 0.42, bx - 0.52, yFloor + 0.78, backZ + 0.25, this.terracottaMat);
+      this._addBlock(parent, 0.72, 0.2, 0.42, bx + 0.52, yFloor + 0.78, backZ + 0.25, this.terracottaMat);
+      // Bedside tables + lamps
+      for (const side of [-1, 1]) {
+        this._addBlock(parent, 0.55, 0.48, 0.52, bx + side * 1.62, yFloor + 0.32, backZ + 0.25, this.walnutMat);
+        const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.28, 12), this.warmInteriorMat);
+        lamp.position.set(bx + side * 1.62, yFloor + 0.72, backZ + 0.25);
+        parent.add(lamp);
+      }
+
+      // Writing desk & bookshelf on the right side
+      const dx = halfW * 0.48;
+      this._addBlock(parent, 2.2, 0.08, 0.9, dx, yFloor + 0.78, backZ + 0.45, this.oakFloorMat);
+      this._addBlock(parent, 0.08, 0.74, 0.8, dx - 0.95, yFloor + 0.39, backZ + 0.45, this.ironMat);
+      this._addBlock(parent, 0.08, 0.74, 0.8, dx + 0.95, yFloor + 0.39, backZ + 0.45, this.ironMat);
+      const upLight = new THREE.PointLight(0xffdfb8, 10, 18, 1.6);
+      upLight.position.set(0, yFloor + 2.7, zCenter);
+      parent.add(upLight);
+    }
+  }
+
   // ==================== GENERATIVE CUSTOM BLUEPRINT BUILDER ====================
   buildCustomStructure(bp) {
     // Clear previous custom structure & water meshes
@@ -792,30 +954,43 @@ export class ArchitectureScene {
         this._addBlock(fl, w, floorH, 0.48, 0, y0 + floorH * 0.5, houseZ - d * 0.5, this.primaryStoneMat);
         this._addBlock(fl, 0.48, floorH, d, -w * 0.5, y0 + floorH * 0.5, houseZ, this.primaryStoneMat);
         this._addBlock(fl, 0.48, floorH, d, w * 0.5, y0 + floorH * 0.5, houseZ, this.primaryStoneMat);
-        // Front wall with framed windows & central timber door
+        // Front wall with framed windows & open central doorway so you can walk inside!
         this._addBlock(fl, w, 0.72, 0.48, 0, y0 + floorH - 0.36, houseZ + d * 0.5, this.primaryStoneMat);
-        this._addBlock(fl, w, 0.68, 0.48, 0, y0 + 0.34, houseZ + d * 0.5, this.primaryStoneMat);
-        // Warm recessed interior room backing
-        this._addBlock(fl, w - 1.0, floorH - 0.5, 0.14, 0, y0 + floorH * 0.5, houseZ + d * 0.5 - 1.4, this.warmInteriorMat, false, false);
-        // Glazing behind front facade
-        this._addBlock(fl, w - 0.8, floorH - 0.85, 0.06, 0, y0 + floorH * 0.5, houseZ + d * 0.5 - 0.18, this.glassMat, false, false);
+        // Left & right lower sill walls leaving the center doorway completely open to walk through
+        const wingW = Math.max(1.5, (w - 3.0) * 0.5);
+        this._addBlock(fl, wingW, 0.68, 0.48, -(1.5 + wingW * 0.5), y0 + 0.34, houseZ + d * 0.5, this.primaryStoneMat);
+        this._addBlock(fl, wingW, 0.68, 0.48, 1.5 + wingW * 0.5, y0 + 0.34, houseZ + d * 0.5, this.primaryStoneMat);
+        // Left & right window glazing (center doorway open!)
+        this._addBlock(fl, wingW - 0.4, floorH - 0.85, 0.06, -(1.5 + wingW * 0.5), y0 + floorH * 0.5, houseZ + d * 0.5 - 0.18, this.glassMat, false, false);
+        this._addBlock(fl, wingW - 0.4, floorH - 0.85, 0.06, 1.5 + wingW * 0.5, y0 + floorH * 0.5, houseZ + d * 0.5 - 0.18, this.glassMat, false, false);
 
-        // Mullions & window bays across front facade
+        // Furnish the real hollow interior on EVERY floor (Living Room + Kitchen on ground, Bedroom upstairs)!
+        this._buildFurnishedInterior(fl, w, d, y0, houseZ, s);
+
+        // Mullions & window bays across front facade (skip center doorway pillar)
         const bays = Math.max(3, Math.round(w / 3.2));
         for (let b = 0; b <= bays; b++) {
           const bx = -w * 0.5 + (b / bays) * w;
-          this._addBlock(fl, 0.56, floorH, 0.52, bx, y0 + floorH * 0.5, houseZ + d * 0.5, this.primaryStoneMat);
+          if (Math.abs(bx) > 1.1) {
+            this._addBlock(fl, 0.56, floorH, 0.52, bx, y0 + floorH * 0.5, houseZ + d * 0.5, this.primaryStoneMat);
+          }
           if (b < bays) {
             const cx = bx + w / (bays * 2);
-            this._addBlock(fl, w / bays - 0.6, 0.08, 0.16, cx, y0 + floorH * 0.52, houseZ + d * 0.5 - 0.06, this.ironMat);
-            this._addBlock(fl, 0.07, floorH - 1.3, 0.16, cx, y0 + floorH * 0.52, houseZ + d * 0.5 - 0.06, this.ironMat);
+            if (Math.abs(cx) > 1.3) {
+              this._addBlock(fl, w / bays - 0.6, 0.08, 0.16, cx, y0 + floorH * 0.52, houseZ + d * 0.5 - 0.06, this.ironMat);
+              this._addBlock(fl, 0.07, floorH - 1.3, 0.16, cx, y0 + floorH * 0.52, houseZ + d * 0.5 - 0.06, this.ironMat);
+            }
           }
         }
 
-        // Ground-floor front entry door + portico canopy + stone steps
+        // Ground-floor open timber front door (swung 75° open inviting you inside!) + portico canopy
         if (s === 0) {
-          this._addBlock(fl, 2.2, 2.8, 0.24, 0, y0 + 1.42, houseZ + d * 0.5 + 0.05, this.woodMat);
-          this._addBlock(fl, 2.5, 0.16, 0.42, 0, y0 + 2.9, houseZ + d * 0.5 + 0.12, this.ironMat);
+          const openDoor = new THREE.Group();
+          openDoor.position.set(-1.1, y0, houseZ + d * 0.5 + 0.05);
+          openDoor.rotation.y = -1.25;
+          this._addBlock(openDoor, 1.9, 2.8, 0.16, 0.95, 1.42, 0, this.woodMat);
+          fl.add(openDoor);
+          this._addBlock(fl, 2.8, 0.16, 0.42, 0, y0 + 2.9, houseZ + d * 0.5 + 0.12, this.ironMat);
           // Portico canopy / storefront awning over front door
           const canopyW = bp.hasAwning ? w * 0.85 : 4.2;
           this._addBlock(fl, canopyW, 0.26, 2.3, 0, y0 + 3.22, houseZ + d * 0.5 + 1.15, bp.hasAwning ? this.terracottaMat : this.primaryStoneMat);
@@ -1261,7 +1436,62 @@ export class ArchitectureScene {
     this.targetSection = Math.max(0, Math.min(1, val));
   }
 
+  _initWalkControls() {
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+      this.walkKeys[e.code] = true;
+    });
+    window.addEventListener('keyup', (e) => {
+      this.walkKeys[e.code] = false;
+    });
+    const dom = this.renderer.domElement;
+    dom.addEventListener('pointerdown', (e) => {
+      if (!this.walkMode) return;
+      this._draggingWalk = true;
+      this._lastPointer = { x: e.clientX, y: e.clientY };
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!this.walkMode || !this._draggingWalk) return;
+      const dx = e.clientX - this._lastPointer.x;
+      const dy = e.clientY - this._lastPointer.y;
+      this._lastPointer = { x: e.clientX, y: e.clientY };
+      this.walkYaw -= dx * 0.0045;
+      this.walkPitch = Math.max(-0.85, Math.min(0.85, this.walkPitch - dy * 0.004));
+    });
+    window.addEventListener('pointerup', () => {
+      this._draggingWalk = false;
+    });
+  }
+
+  enterWalkMode() {
+    this.walkMode = true;
+    this.walkFloor = 0;
+    this.controls.enabled = false;
+    this.camera.fov = 58;
+    this.camera.updateProjectionMatrix();
+    // Place camera cleanly inside the open living room & kitchen at eye height
+    this.camera.position.set(0, 2.85, 1.6);
+    this.walkYaw = 0;
+    this.walkPitch = -0.05;
+  }
+
+  exitWalkMode() {
+    this.walkMode = false;
+    this.controls.enabled = true;
+    this.camera.fov = 29;
+    this.camera.updateProjectionMatrix();
+    this.setCameraMode('orbit');
+  }
+
+  stepWalkFloor(delta) {
+    if (!this.walkMode) return;
+    this.walkFloor = Math.max(0, Math.min(4, this.walkFloor + delta));
+    const stepH = this.spec.blueprint?.form === 'apartment' ? 3.5 : 3.8;
+    this.camera.position.y = 2.85 + this.walkFloor * stepH;
+  }
+
   setCameraMode(mode) {
+    if (this.walkMode) this.exitWalkMode();
     this.cameraMode = mode;
     if (mode === 'elevation') {
       this.camera.position.set(0, 4.6, 36);
@@ -1422,14 +1652,31 @@ export class ArchitectureScene {
       }
     }
 
-    if (this.cameraMode === 'auto') {
+    if (this.walkMode) {
+      const speed = 6.2 * dt;
+      const forward = new THREE.Vector3(-Math.sin(this.walkYaw), 0, -Math.cos(this.walkYaw));
+      const right = new THREE.Vector3(Math.cos(this.walkYaw), 0, -Math.sin(this.walkYaw));
+      if (this.walkKeys.KeyW || this.walkKeys.ArrowUp) this.camera.position.addScaledVector(forward, speed);
+      if (this.walkKeys.KeyS || this.walkKeys.ArrowDown) this.camera.position.addScaledVector(forward, -speed);
+      if (this.walkKeys.KeyA || this.walkKeys.ArrowLeft) this.camera.position.addScaledVector(right, -speed);
+      if (this.walkKeys.KeyD || this.walkKeys.ArrowRight) this.camera.position.addScaledVector(right, speed);
+      const lookTarget = this.camera.position.clone().add(
+        new THREE.Vector3(
+          -Math.sin(this.walkYaw) * Math.cos(this.walkPitch),
+          Math.sin(this.walkPitch),
+          -Math.cos(this.walkYaw) * Math.cos(this.walkPitch)
+        )
+      );
+      this.camera.lookAt(lookTarget);
+    } else if (this.cameraMode === 'auto') {
       const angle = this.time * 0.1;
       const r = 34;
       this.camera.position.set(Math.cos(angle) * r, 7.5 + Math.sin(angle * 0.5) * 2.2, Math.sin(angle) * r);
       this.controls.target.set(0, 4.0, -1.0);
+      this.controls.update();
+    } else {
+      this.controls.update();
     }
-
-    this.controls.update();
     this.composer.render(dt);
   }
 

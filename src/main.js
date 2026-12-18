@@ -43,8 +43,18 @@ hudRoot.innerHTML = `
       <p id="study-title">Reflecting Water Pavilion</p>
       <div id="study-meta" style="margin-top:3px;font-size:11.5px;color:rgba(23,22,20,0.62);letter-spacing:0.01em;"></div>
     </div>
-    <button class="controls-trigger" id="btn-controls">Controls</button>
+    <div style="display:flex;align-items:center;gap:18px;pointer-events:auto;">
+      <button class="controls-trigger" id="btn-walk">Walk Inside</button>
+      <button class="controls-trigger" id="btn-controls">Controls</button>
+    </div>
   </header>
+
+  <div class="walk-hud hidden" id="walk-hud">
+    <span>WASD / Arrows to walk · Drag to look</span>
+    <button id="btn-floor-down">Floor ↓</button>
+    <button id="btn-floor-up">Floor ↑</button>
+    <button id="btn-exit-walk">Exit</button>
+  </div>
 
   <div class="bottom-dock">
     <form class="prompt-bar" id="prompt-form">
@@ -158,6 +168,11 @@ const els = {
   btnQuickBuild: document.getElementById('btn-quick-build'),
   studyTabs: document.getElementById('study-tabs'),
   camTabs: document.getElementById('cam-tabs'),
+  btnWalk: document.getElementById('btn-walk'),
+  walkHud: document.getElementById('walk-hud'),
+  btnFloorUp: document.getElementById('btn-floor-up'),
+  btnFloorDown: document.getElementById('btn-floor-down'),
+  btnExitWalk: document.getElementById('btn-exit-walk'),
   btnControls: document.getElementById('btn-controls'),
   drawer: document.getElementById('drawer'),
   briefInput: document.getElementById('brief-input'),
@@ -223,6 +238,29 @@ els.camTabs.addEventListener('click', (e) => {
   scene.setCameraMode(btn.dataset.cam);
   els.camTabs.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
 });
+
+function setWalkUI(active) {
+  els.walkHud.classList.toggle('hidden', !active);
+  els.btnWalk.textContent = active ? 'Exit Walk' : 'Walk Inside';
+  els.btnWalk.classList.toggle('active', active);
+}
+
+els.btnWalk.addEventListener('click', () => {
+  if (scene.walkMode) {
+    scene.exitWalkMode();
+    setWalkUI(false);
+  } else {
+    scene.enterWalkMode();
+    setWalkUI(true);
+  }
+});
+
+els.btnExitWalk.addEventListener('click', () => {
+  scene.exitWalkMode();
+  setWalkUI(false);
+});
+els.btnFloorUp.addEventListener('click', () => scene.stepWalkFloor(1));
+els.btnFloorDown.addEventListener('click', () => scene.stepWalkFloor(-1));
 
 els.btnControls.addEventListener('click', () => {
   state.drawerOpen = !state.drawerOpen;
@@ -384,7 +422,10 @@ els.btnAstraAudio.addEventListener('click', async () => {
 
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
-  if (e.code === 'KeyH') {
+  if (e.code === 'Escape' && scene.walkMode) {
+    scene.exitWalkMode();
+    setWalkUI(false);
+  } else if (e.code === 'KeyH') {
     state.hudHidden = !state.hudHidden;
     hudRoot.classList.toggle('hud-hidden', state.hudHidden);
   } else if (e.code === 'KeyE') {
