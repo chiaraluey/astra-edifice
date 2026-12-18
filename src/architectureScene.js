@@ -886,13 +886,15 @@ export class ArchitectureScene {
 
   // ==================== WALKABLE FURNISHED INTERIOR BUILDER ====================
   _buildFurnishedInterior(parent, w, d, yFloor, zCenter, floorIndex = 0, floorH = 3.5) {
-    // Real Herringbone Oak Parquet flooring + bright warm-white plaster ceiling & Venetian plaster walls
+    // Real Herringbone Oak Parquet flooring + bright warm-white plaster ceiling (cleanly below structural slab!)
     this._addBlock(parent, w - 0.6, 0.08, d - 0.6, 0, yFloor + 0.04, zCenter, this.oakFloorMat, false, true);
-    this._addBlock(parent, w - 0.8, 0.08, d - 0.8, 0, yFloor + floorH - 0.14, zCenter, this.ceilingPlasterMat, false, true);
-    // Crisp Venetian plaster back wall + oak baseboard trim + shadow reveal
+    this._addBlock(parent, w - 0.72, 0.08, d - 0.72, 0, yFloor + floorH - 0.24, zCenter, this.ceilingPlasterMat, false, true);
+    // Crisp Venetian plaster back wall + left/right interior linings + oak baseboard trim
     const backZ = zCenter - d * 0.5 + 0.34;
-    this._addBlock(parent, w - 0.9, floorH - 0.25, 0.12, 0, yFloor + floorH * 0.5, backZ, this.plasterMat, false, true);
-    this._addBlock(parent, w - 0.9, 0.13, 0.16, 0, yFloor + 0.12, backZ + 0.04, this.oakFloorMat, false, true);
+    this._addBlock(parent, w - 0.84, floorH - 0.3, 0.1, 0, yFloor + floorH * 0.5, backZ, this.plasterMat, false, true);
+    this._addBlock(parent, 0.1, floorH - 0.3, d - 0.84, -(w * 0.5 - 0.34), yFloor + floorH * 0.5, zCenter, this.plasterMat, false, true);
+    this._addBlock(parent, 0.1, floorH - 0.3, d - 0.84, w * 0.5 - 0.34, yFloor + floorH * 0.5, zCenter, this.plasterMat, false, true);
+    this._addBlock(parent, w - 0.86, 0.13, 0.14, 0, yFloor + 0.12, backZ + 0.04, this.oakFloorMat, false, true);
 
     const halfW = (w - 1.6) * 0.5;
     const innerBackZ = zCenter - d * 0.5 + 0.95;
@@ -910,17 +912,9 @@ export class ArchitectureScene {
       this._placeModel(parent, 'ArmChair_01', lx - 1.95, yFloor + 0.11, lz + 0.45, 0.88, Math.PI * 0.35);
       this._placeModel(parent, 'coffee_table_round_01', lx + 0.15, yFloor + 0.11, lz + 0.35, 0.46, 0);
       this._placeModel(parent, 'ceramic_vase_01', lx + 0.16, yFloor + 0.57, lz + 0.35, 0.34, 0);
-      // Lightweight sculptural terracotta planter + olive shrub
-      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.19, 0.52, 14), this.terracottaMat);
-      pot.position.set(-0.45, yFloor + 0.34, innerBackZ + 0.15);
-      parent.add(pot);
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.72, 8), this.walnutMat);
-      stem.position.set(-0.45, yFloor + 0.85, innerBackZ + 0.15);
-      parent.add(stem);
-      const foliage = new THREE.Mesh(new THREE.DodecahedronGeometry(0.46, 1), this.foliageMat);
-      foliage.scale.set(1.0, 1.25, 1.0);
-      foliage.position.set(-0.45, yFloor + 1.38, innerBackZ + 0.15);
-      parent.add(foliage);
+      // Sculptural travertine pedestal plinth + ceramic vessel (clean architectural focal piece)
+      this._addBlock(parent, 0.48, 0.92, 0.48, -0.45, yFloor + 0.54, innerBackZ + 0.15, this.marbleMat);
+      this._placeModel(parent, 'ceramic_vase_01', -0.45, yFloor + 1.0, innerBackZ + 0.15, 0.42, 0.8);
 
       // Museum-framed architectural canvas + brushed-brass gallery picture light
       this._addBlock(parent, 2.26, 1.42, 0.06, lx, yFloor + 2.08, backZ + 0.09, this.walnutMat);
@@ -1646,8 +1640,10 @@ export class ArchitectureScene {
       this.camera.position.set(30, 23, 30);
       this.controls.target.set(0, 4.0, 0);
     } else if (mode === 'orbit') {
-      this.camera.position.set(22, 5.2, 29);
-      this.controls.target.set(0, 3.6, -1.2);
+      const stories = this.spec.blueprint?.stories || (this.spec.typology === 'belvedere' ? 8 : 1);
+      const tall = stories >= 3;
+      this.camera.position.set(tall ? 27 : 22, tall ? 8.2 : 5.2, tall ? 37 : 29);
+      this.controls.target.set(0, tall ? 6.4 : 3.6, -1.2);
     }
     this.controls.update();
   }
