@@ -127,6 +127,8 @@ export class ArchitectureScene {
       parquet: loadPBRPack(this.texLoader, 'parquet', 4.5, 3.5),
       plaster: loadPBRPack(this.texLoader, 'plaster', 3.5, 2.5),
       marble: loadPBRPack(this.texLoader, 'marble', 2.2, 1.5),
+      walnut: loadPBRPack(this.texLoader, 'walnut', 2.4, 1.8),
+      rug: loadPBRPack(this.texLoader, 'rug', 6.0, 4.5),
     };
     this.gltfLoader = new GLTFLoader();
     this.modelTemplates = {};
@@ -363,12 +365,20 @@ export class ArchitectureScene {
       clippingPlanes: planes,
     });
     this.plasterMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(0xf4efe6),
+      color: new THREE.Color(0xf6f2ea),
       map: this.pbrPacks.plaster.map,
       normalMap: this.pbrPacks.plaster.normalMap,
-      normalScale: new THREE.Vector2(0.35, 0.35),
+      normalScale: new THREE.Vector2(0.22, 0.22),
       roughnessMap: this.pbrPacks.plaster.roughnessMap,
-      roughness: 0.88,
+      roughness: 0.9,
+      metalness: 0.0,
+      clippingPlanes: planes,
+    });
+    this.ceilingPlasterMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(0xf8f6f2),
+      normalMap: this.pbrPacks.plaster.normalMap,
+      normalScale: new THREE.Vector2(0.12, 0.12),
+      roughness: 0.94,
       metalness: 0.0,
       clippingPlanes: planes,
     });
@@ -379,30 +389,39 @@ export class ArchitectureScene {
       clippingPlanes: planes,
     });
     this.walnutMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(0x523826),
-      roughness: 0.52,
-      metalness: 0.06,
+      color: new THREE.Color(0x8e6b52),
+      map: this.pbrPacks.walnut.map,
+      normalMap: this.pbrPacks.walnut.normalMap,
+      normalScale: new THREE.Vector2(0.5, 0.5),
+      roughnessMap: this.pbrPacks.walnut.roughnessMap,
+      roughness: 0.58,
+      metalness: 0.05,
       clippingPlanes: planes,
     });
     this.marbleMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(0xfaf8f5),
       map: this.pbrPacks.marble.map,
       normalMap: this.pbrPacks.marble.normalMap,
-      normalScale: new THREE.Vector2(0.25, 0.25),
+      normalScale: new THREE.Vector2(0.22, 0.22),
       roughnessMap: this.pbrPacks.marble.roughnessMap,
-      roughness: 0.24,
+      roughness: 0.22,
       metalness: 0.04,
       clippingPlanes: planes,
     });
     this.rugMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(0xd2c8b8),
-      roughness: 0.98,
+      color: new THREE.Color(0xd9d2c5),
+      map: this.pbrPacks.rug.map,
+      normalMap: this.pbrPacks.rug.normalMap,
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      roughnessMap: this.pbrPacks.rug.roughnessMap,
+      roughness: 0.96,
       metalness: 0.0,
       clippingPlanes: planes,
     });
     this.artMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(0xc96b4b),
-      roughness: 0.7,
+      map: this._createGalleryArtTexture(),
+      roughness: 0.84,
+      metalness: 0.0,
       clippingPlanes: planes,
     });
 
@@ -759,6 +778,44 @@ export class ArchitectureScene {
     return g;
   }
 
+  _createGalleryArtTexture() {
+    const c = document.createElement('canvas');
+    c.width = 768;
+    c.height = 480;
+    const ctx = c.getContext('2d');
+    // Warm museum linen ground
+    ctx.fillStyle = '#ede7db';
+    ctx.fillRect(0, 0, c.width, c.height);
+    // Subtle linen weave grain
+    ctx.fillStyle = 'rgba(90, 78, 62, 0.035)';
+    for (let y = 0; y < c.height; y += 3) ctx.fillRect(0, y, c.width, 1);
+    for (let x = 0; x < c.width; x += 4) ctx.fillRect(x, 0, 1, c.height);
+    // Minimalist architectural pigment composition (raw umber, bone, warm charcoal)
+    ctx.fillStyle = '#d4c9b8';
+    ctx.fillRect(48, 44, 672, 392);
+    ctx.fillStyle = '#2d2925';
+    ctx.beginPath();
+    ctx.arc(285, 255, 128, Math.PI, 0, false);
+    ctx.lineTo(413, 390);
+    ctx.lineTo(157, 390);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#8b6f56';
+    ctx.fillRect(435, 112, 210, 278);
+    ctx.fillStyle = '#ede7db';
+    ctx.fillRect(475, 152, 130, 198);
+    // Fine graphite horizon line
+    ctx.strokeStyle = 'rgba(30, 27, 24, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(80, 390);
+    ctx.lineTo(688, 390);
+    ctx.stroke();
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
   _preloadGLTFModels() {
     const ids = [
       'Sofa_01',
@@ -832,13 +889,13 @@ export class ArchitectureScene {
 
   // ==================== WALKABLE FURNISHED INTERIOR BUILDER ====================
   _buildFurnishedInterior(parent, w, d, yFloor, zCenter, floorIndex = 0, floorH = 3.5) {
-    // Real Herringbone Oak Parquet flooring + bright Venetian Clay Plaster interior walls & ceiling!
+    // Real Herringbone Oak Parquet flooring + bright warm-white plaster ceiling & Venetian plaster walls
     this._addBlock(parent, w - 0.6, 0.08, d - 0.6, 0, yFloor + 0.04, zCenter, this.oakFloorMat, false, true);
-    this._addBlock(parent, w - 0.8, 0.08, d - 0.8, 0, yFloor + floorH - 0.14, zCenter, this.plasterMat, false, true);
-    // Crisp Venetian plaster back wall & side inner linings + oak baseboard trim
+    this._addBlock(parent, w - 0.8, 0.08, d - 0.8, 0, yFloor + floorH - 0.14, zCenter, this.ceilingPlasterMat, false, true);
+    // Crisp Venetian plaster back wall + oak baseboard trim + shadow reveal
     const backZ = zCenter - d * 0.5 + 0.34;
     this._addBlock(parent, w - 0.9, floorH - 0.25, 0.12, 0, yFloor + floorH * 0.5, backZ, this.plasterMat, false, true);
-    this._addBlock(parent, w - 0.9, 0.14, 0.16, 0, yFloor + 0.12, backZ + 0.04, this.oakFloorMat, false, true);
+    this._addBlock(parent, w - 0.9, 0.13, 0.16, 0, yFloor + 0.12, backZ + 0.04, this.oakFloorMat, false, true);
 
     const halfW = (w - 1.6) * 0.5;
     const innerBackZ = zCenter - d * 0.5 + 0.95;
@@ -848,51 +905,74 @@ export class ArchitectureScene {
       const lx = -Math.min(3.1, halfW * 0.44);
       const lz = zCenter + 0.05;
 
-      // Woven area rug
-      this._addBlock(parent, Math.min(4.8, halfW * 0.9), 0.04, Math.min(3.6, d * 0.56), lx, yFloor + 0.1, lz, this.rugMat, false, true);
+      // Woven bouclé area rug (real PBR fabric texture!)
+      this._addBlock(parent, Math.min(4.8, halfW * 0.9), 0.03, Math.min(3.6, d * 0.56), lx, yFloor + 0.095, lz, this.rugMat, false, true);
 
       // Real sculpted Poly Haven Sofa_01, ArmChair_01, coffee_table_round_01, ceramic_vase_01, potted_plant_01!
-      this._placeModel(parent, 'Sofa_01', lx, yFloor + 0.12, innerBackZ + 0.55, 0.94, 0);
-      this._placeModel(parent, 'ArmChair_01', lx - 1.95, yFloor + 0.12, lz + 0.45, 0.88, Math.PI * 0.35);
-      this._placeModel(parent, 'coffee_table_round_01', lx + 0.15, yFloor + 0.12, lz + 0.35, 0.46, 0);
-      this._placeModel(parent, 'ceramic_vase_01', lx + 0.16, yFloor + 0.58, lz + 0.35, 0.34, 0);
+      this._placeModel(parent, 'Sofa_01', lx, yFloor + 0.11, innerBackZ + 0.55, 0.94, 0);
+      this._placeModel(parent, 'ArmChair_01', lx - 1.95, yFloor + 0.11, lz + 0.45, 0.88, Math.PI * 0.35);
+      this._placeModel(parent, 'coffee_table_round_01', lx + 0.15, yFloor + 0.11, lz + 0.35, 0.46, 0);
+      this._placeModel(parent, 'ceramic_vase_01', lx + 0.16, yFloor + 0.57, lz + 0.35, 0.34, 0);
       this._placeModel(parent, 'potted_plant_01', -0.45, yFloor + 0.08, innerBackZ + 0.15, 1.75, 0.4);
 
-      // Framed architectural wall art on Venetian plaster wall
-      this._addBlock(parent, 2.2, 1.35, 0.06, lx, yFloor + 2.05, backZ + 0.1, this.walnutMat);
-      this._addBlock(parent, 1.98, 1.14, 0.07, lx, yFloor + 2.05, backZ + 0.12, this.artMat, false, false);
+      // Museum-framed architectural canvas + brushed-brass gallery picture light
+      this._addBlock(parent, 2.26, 1.42, 0.06, lx, yFloor + 2.08, backZ + 0.09, this.walnutMat);
+      this._addBlock(parent, 2.1, 1.26, 0.07, lx, yFloor + 2.08, backZ + 0.11, this.artMat, false, false);
+      this._addBlock(parent, 0.95, 0.035, 0.04, lx, yFloor + 2.92, backZ + 0.24, this.accentMetalMat, false, false);
+      this._addBlock(parent, 0.03, 0.03, 0.18, lx - 0.32, yFloor + 2.92, backZ + 0.16, this.accentMetalMat, false, false);
+      this._addBlock(parent, 0.03, 0.03, 0.18, lx + 0.32, yFloor + 2.92, backZ + 0.16, this.accentMetalMat, false, false);
 
-      // ---------- KITCHEN & DINING (Right Zone — Real Veined Marble + GLTF Barstools!) ----------
+      // ---------- KITCHEN & DINING (Right Zone — Fluted PBR Walnut + Carrara Marble Waterfall!) ----------
       const kx = Math.min(3.1, halfW * 0.44);
-      // Back walnut cabinetry & real veined Carrara marble countertop
-      this._addBlock(parent, Math.min(4.6, halfW * 0.9), 0.9, 0.75, kx, yFloor + 0.53, innerBackZ, this.walnutMat);
-      this._addBlock(parent, Math.min(4.7, halfW * 0.92), 0.08, 0.82, kx, yFloor + 1.02, innerBackZ, this.marbleMat);
-      this._addBlock(parent, 0.78, 0.04, 0.48, kx, yFloor + 1.06, innerBackZ, this.ironMat);
-      this._addBlock(parent, 0.04, 0.36, 0.04, kx, yFloor + 1.24, innerBackZ - 0.24, this.ironMat);
-      this._addBlock(parent, 0.04, 0.04, 0.22, kx, yFloor + 1.4, innerBackZ - 0.14, this.ironMat);
-      this._addBlock(parent, Math.min(3.8, halfW * 0.76), 0.07, 0.34, kx, yFloor + 1.88, innerBackZ - 0.18, this.oakFloorMat);
-      this._addBlock(parent, Math.min(3.8, halfW * 0.76), 0.07, 0.34, kx, yFloor + 2.38, innerBackZ - 0.18, this.oakFloorMat);
+      const backCabW = Math.min(4.6, halfW * 0.9);
+      // Full-height veined Carrara marble backsplash slab behind the back counter
+      this._addBlock(parent, backCabW + 0.06, 1.35, 0.05, kx, yFloor + 1.7, backZ + 0.08, this.marbleMat, false, true);
+      // Back walnut cabinetry + dark recessed toe-kick + Carrara marble countertop
+      this._addBlock(parent, backCabW, 0.1, 0.65, kx, yFloor + 0.13, innerBackZ - 0.05, this.darkFrameMat, false, true);
+      this._addBlock(parent, backCabW, 0.82, 0.75, kx, yFloor + 0.59, innerBackZ, this.walnutMat);
+      this._addBlock(parent, backCabW + 0.1, 0.06, 0.82, kx, yFloor + 1.03, innerBackZ, this.marbleMat);
+      // Matte-black undermount sink + gooseneck faucet
+      this._addBlock(parent, 0.78, 0.03, 0.48, kx, yFloor + 1.06, innerBackZ, this.ironMat);
+      this._addBlock(parent, 0.035, 0.36, 0.035, kx, yFloor + 1.24, innerBackZ - 0.24, this.ironMat);
+      this._addBlock(parent, 0.035, 0.035, 0.22, kx, yFloor + 1.4, innerBackZ - 0.14, this.ironMat);
+      // Floating walnut upper kitchen shelves
+      this._addBlock(parent, Math.min(3.8, halfW * 0.76), 0.05, 0.32, kx, yFloor + 1.92, backZ + 0.24, this.walnutMat);
+      this._addBlock(parent, Math.min(3.8, halfW * 0.76), 0.05, 0.32, kx, yFloor + 2.42, backZ + 0.24, this.walnutMat);
 
-      // Veined Carrara marble kitchen island + 3 real Poly Haven GLTF barstools!
+      // Carrara marble waterfall kitchen island + fluted walnut vertical slats + 3 real GLTF barstools!
       const iz = innerBackZ + 1.95;
-      this._addBlock(parent, Math.min(3.6, halfW * 0.72), 0.92, 1.08, kx, yFloor + 0.54, iz, this.walnutMat);
-      this._addBlock(parent, Math.min(3.8, halfW * 0.76), 0.1, 1.24, kx, yFloor + 1.05, iz, this.marbleMat);
+      const islW = Math.min(3.6, halfW * 0.72);
+      this._addBlock(parent, islW - 0.16, 0.1, 0.96, kx, yFloor + 0.13, iz, this.darkFrameMat, false, true);
+      this._addBlock(parent, islW - 0.12, 0.82, 1.04, kx, yFloor + 0.59, iz, this.walnutMat);
+      // Waterfall marble top + crisp mitered left & right marble slab sides
+      this._addBlock(parent, islW + 0.04, 0.06, 1.22, kx, yFloor + 1.03, iz, this.marbleMat);
+      this._addBlock(parent, 0.06, 0.96, 1.22, kx - islW * 0.5 - 0.01, yFloor + 0.56, iz, this.marbleMat);
+      this._addBlock(parent, 0.06, 0.96, 1.22, kx + islW * 0.5 + 0.01, yFloor + 0.56, iz, this.marbleMat);
+      // Vertical fluted walnut architectural ribs along front of island
+      const fluteCount = 14;
+      for (let f = 0; f < fluteCount; f++) {
+        const fx = kx - (islW - 0.3) * 0.5 + (f / (fluteCount - 1)) * (islW - 0.3);
+        this._addBlock(parent, 0.035, 0.8, 0.03, fx, yFloor + 0.59, iz + 0.53, this.walnutMat, false, true);
+      }
       for (let s = -1; s <= 1; s++) {
         const sx = kx + s * 1.05;
-        this._placeModel(parent, 'bar_chair_round_01', sx, yFloor + 0.08, iz + 0.88, 0.76, 0);
-        const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.05, 6), this.ironMat);
-        cord.position.set(sx, yFloor + 2.88, iz);
+        this._placeModel(parent, 'bar_chair_round_01', sx, yFloor + 0.08, iz + 0.92, 0.76, 0);
+        const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 1.08, 6), this.ironMat);
+        cord.position.set(sx, yFloor + 2.86, iz);
         parent.add(cord);
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 12), this.warmInteriorMat);
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 14), this.warmInteriorMat);
         bulb.position.set(sx, yFloor + 2.34, iz);
         parent.add(bulb);
       }
       this._placeModel(parent, 'potted_plant_02', kx + halfW * 0.44, yFloor + 0.08, iz - 0.5, 1.25, 1.2);
 
-      // Warm architectural interior fill lights (balanced so ceiling plaster & furniture read cleanly)
-      const roomLight = new THREE.PointLight(0xfff1dc, 18, 22, 1.4);
-      roomLight.position.set(0, yFloor + 2.75, zCenter + 0.4);
+      // Bright, airy daylight-balanced interior architectural lighting
+      const roomLight = new THREE.PointLight(0xfff7eb, 24, 24, 1.3);
+      roomLight.position.set(0, yFloor + 2.75, zCenter + 0.6);
       parent.add(roomLight);
+      const artWash = new THREE.PointLight(0xfff2dc, 8, 8, 1.6);
+      artWash.position.set(lx, yFloor + 2.65, backZ + 0.7);
+      parent.add(artWash);
     } else {
       // ---------- UPPER FLOOR: BEDROOM & LOUNGE ----------
       const bx = -halfW * 0.42;
@@ -1528,7 +1608,7 @@ export class ArchitectureScene {
     this.camera.fov = 66;
     this.camera.updateProjectionMatrix();
     // Place camera cleanly inside the open living room & kitchen at eye height (24mm interior lens)
-    const spawnZ = this.spec.typology === 'pavilion' ? -1.4 : 2.1;
+    const spawnZ = this.spec.typology === 'pavilion' ? -1.95 : 2.1;
     this.camera.position.set(0, 2.65, spawnZ);
     this.walkYaw = 0;
     this.walkPitch = -0.07;

@@ -1,19 +1,19 @@
 :root {
-  --ink: #171614;
-  --ink-soft: rgba(23, 22, 20, 0.62);
-  --surface: rgba(248, 246, 241, 0.86);
-  --rule: rgba(23, 22, 20, 0.14);
-  --accent: #171614;
-  --shadow: 0 20px 50px rgba(15, 14, 12, 0.14);
+  --ink: #161513;
+  --ink-soft: rgba(22, 21, 19, 0.58);
+  --paper: #f4f1ea;
+  --paper-alt: #ebe7de;
+  --rule: rgba(22, 21, 19, 0.13);
+  --accent: #161513;
 }
 
 body.theme-dark {
-  --ink: #f2efe9;
-  --ink-soft: rgba(242, 239, 233, 0.68);
-  --surface: rgba(18, 19, 22, 0.82);
-  --rule: rgba(242, 239, 233, 0.16);
-  --accent: #f2efe9;
-  --shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  --ink: #ece9e2;
+  --ink-soft: rgba(236, 233, 226, 0.58);
+  --paper: #16171a;
+  --paper-alt: #1f2126;
+  --rule: rgba(236, 233, 226, 0.14);
+  --accent: #ece9e2;
 }
 
 * {
@@ -27,15 +27,20 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #d7dde3;
+  background: var(--paper);
   color: var(--ink);
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
+/* Framed architectural viewport between hairline top & bottom drafting bars */
 #canvas-root {
   position: fixed;
-  inset: 0;
+  top: 48px;
+  bottom: 52px;
+  left: 0;
+  right: 0;
+  background: #d9d6cf;
 }
 
 #canvas-root canvas {
@@ -49,45 +54,58 @@ body {
   inset: 0;
   pointer-events: none;
   z-index: 10;
-  transition: opacity 0.28s ease;
+  transition: opacity 0.24s ease;
 }
 
 #hud-root.hud-hidden {
   opacity: 0;
 }
 
-/* Whisper-quiet gallery chrome — zero boxed HUD clutter */
+/* Crisp Swiss architectural top bar — zero text colliding with 3D render */
 .gallery-top {
   position: fixed;
-  top: 24px;
-  left: 28px;
-  right: 28px;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 48px;
+  padding: 0 24px;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  pointer-events: none;
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+  pointer-events: auto;
 }
 
 .wordmark {
-  pointer-events: auto;
-  color: #171614;
-  text-shadow: 0 1px 16px rgba(255, 255, 255, 0.65);
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  min-width: 0;
+  color: var(--ink);
 }
 
 .wordmark h1 {
   font-family: 'Instrument Serif', Georgia, serif;
   font-weight: 400;
-  font-size: 32px;
+  font-size: 22px;
   line-height: 1;
   letter-spacing: -0.01em;
+  white-space: nowrap;
 }
 
 .wordmark p {
-  margin-top: 4px;
-  font-family: 'Instrument Serif', Georgia, serif;
-  font-style: italic;
-  font-size: 16px;
-  color: rgba(23, 22, 20, 0.72);
+  font-family: 'Inter', sans-serif;
+  font-style: normal;
+  font-size: 12px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wordmark #study-meta {
+  display: none;
 }
 
 .controls-trigger {
@@ -95,38 +113,39 @@ body {
   appearance: none;
   border: none;
   background: transparent;
-  color: #171614;
-  text-shadow: 0 1px 12px rgba(255, 255, 255, 0.65);
+  color: var(--ink-soft);
   font-family: 'Inter', sans-serif;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 400;
-  letter-spacing: 0.02em;
-  padding: 6px 2px;
+  letter-spacing: 0.01em;
+  padding: 4px 0;
   cursor: pointer;
   border-bottom: 1px solid transparent;
-  transition: border-color 0.2s ease, opacity 0.2s ease;
+  transition: color 0.16s ease, border-color 0.16s ease;
 }
 
 .controls-trigger:hover,
 .controls-trigger.active {
+  color: var(--ink);
   border-bottom-color: var(--ink);
 }
 
+/* Flat architectural walk bar tucked cleanly under the top bar (zero pill) */
 .walk-hud {
   position: fixed;
-  top: 66px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 48px;
+  left: 0;
+  right: 0;
+  height: 36px;
+  padding: 0 24px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 12px;
   pointer-events: auto;
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: var(--surface);
-  backdrop-filter: blur(14px);
-  border: 1px solid var(--rule);
-  font-size: 12px;
+  background: var(--paper-alt);
+  border-bottom: 1px solid var(--rule);
+  font-size: 11.5px;
   color: var(--ink-soft);
 }
 
@@ -134,44 +153,61 @@ body {
   display: none;
 }
 
+.walk-hud span {
+  margin-right: auto;
+}
+
 .walk-hud button {
   appearance: none;
   border: 1px solid var(--rule);
-  border-radius: 999px;
-  background: transparent;
+  border-radius: 2px;
+  background: var(--paper);
   color: var(--ink);
   font-family: 'Inter', sans-serif;
-  font-size: 11.5px;
+  font-size: 11px;
   padding: 3px 10px;
   cursor: pointer;
+  transition: border-color 0.15s ease;
 }
 
-/* Quiet bottom dock: on-canvas prompt bar + study switcher */
+.walk-hud button:hover {
+  border-color: var(--ink);
+}
+
+/* Single flat full-width bottom architectural drafting bar — zero floating pills */
 .bottom-dock {
   position: fixed;
-  bottom: 22px;
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 52px;
+  padding: 0 24px;
   display: flex;
-  flex-direction: column;
+  flex-direction: row-reverse;
   align-items: center;
-  gap: 10px;
-  pointer-events: none;
-  width: min(520px, calc(100vw - 32px));
+  justify-content: space-between;
+  gap: 24px;
+  background: var(--paper);
+  border-top: 1px solid var(--rule);
+  pointer-events: auto;
 }
 
 .prompt-bar {
-  width: 100%;
+  flex: 1;
+  max-width: 520px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  pointer-events: auto;
-  padding: 6px 8px 6px 18px;
-  border-radius: 999px;
-  background: var(--surface);
-  backdrop-filter: blur(16px);
-  border: 1px solid var(--rule);
-  box-shadow: var(--shadow);
+  gap: 10px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--rule);
+  height: 32px;
+}
+
+.prompt-bar:focus-within {
+  border-bottom-color: var(--ink);
 }
 
 .prompt-bar input {
@@ -181,7 +217,7 @@ body {
   background: transparent;
   color: var(--ink);
   font-family: 'Inter', sans-serif;
-  font-size: 13px;
+  font-size: 12.5px;
   outline: none;
 }
 
@@ -191,36 +227,31 @@ body {
 
 .prompt-bar button {
   appearance: none;
-  border: none;
-  border-radius: 999px;
+  border: 1px solid var(--ink);
+  border-radius: 2px;
   background: var(--ink);
-  color: #f8f6f1;
+  color: var(--paper);
   font-family: 'Inter', sans-serif;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
-  padding: 7px 16px;
+  letter-spacing: 0.02em;
+  padding: 4px 12px;
   cursor: pointer;
   transition: opacity 0.16s ease;
 }
 
-body.theme-dark .prompt-bar button {
-  color: #141518;
-}
-
 .prompt-bar button:hover {
-  opacity: 0.85;
+  opacity: 0.82;
 }
 
 .study-bar {
   display: flex;
   align-items: center;
-  gap: 22px;
+  gap: 20px;
   pointer-events: auto;
-  padding: 6px 18px;
-  border-radius: 999px;
-  background: var(--surface);
-  backdrop-filter: blur(14px);
-  border: 1px solid var(--rule);
+  padding: 0;
+  background: transparent;
+  border: none;
 }
 
 .study-link {
@@ -233,9 +264,9 @@ body.theme-dark .prompt-bar button {
   font-weight: 400;
   letter-spacing: 0.01em;
   cursor: pointer;
-  padding: 2px 0;
+  padding: 4px 0;
   border-bottom: 1px solid transparent;
-  transition: color 0.18s ease, border-color 0.18s ease;
+  transition: color 0.16s ease, border-color 0.16s ease;
 }
 
 .study-link:hover {
@@ -247,30 +278,28 @@ body.theme-dark .prompt-bar button {
   border-bottom-color: var(--ink);
 }
 
-/* Optional translucent Controls sheet (closed by default) */
+/* Crisp flat architectural Controls sheet (closed by default) */
 .drawer {
   position: fixed;
-  top: 66px;
-  right: 28px;
-  width: 296px;
-  max-height: calc(100vh - 110px);
+  top: 48px;
+  right: 0;
+  bottom: 52px;
+  width: 288px;
   overflow-y: auto;
   pointer-events: auto;
-  background: var(--surface);
-  backdrop-filter: blur(18px);
-  border: 1px solid var(--rule);
-  border-radius: 10px;
-  box-shadow: var(--shadow);
-  padding: 18px;
+  background: var(--paper);
+  border-left: 1px solid var(--rule);
+  border-radius: 0;
+  padding: 20px;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  transition: opacity 0.22s ease, transform 0.22s ease;
+  transition: opacity 0.18s ease, transform 0.18s ease;
 }
 
 .drawer.collapsed {
   opacity: 0;
-  transform: translateY(-8px);
+  transform: translateX(12px);
   pointer-events: none;
 }
 
@@ -291,8 +320,8 @@ body.theme-dark .prompt-bar button {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 11px;
-  letter-spacing: 0.06em;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink-soft);
 }
@@ -300,7 +329,7 @@ body.theme-dark .prompt-bar button {
 .pill-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  gap: 4px;
 }
 
 .pill-row.four {
@@ -310,14 +339,14 @@ body.theme-dark .prompt-bar button {
 .pill {
   appearance: none;
   border: 1px solid var(--rule);
-  border-radius: 6px;
+  border-radius: 2px;
   background: transparent;
   color: var(--ink-soft);
   font-family: 'Inter', sans-serif;
-  font-size: 11.5px;
-  padding: 6px 4px;
+  font-size: 11px;
+  padding: 5px 4px;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 
 .pill:hover {
@@ -327,7 +356,7 @@ body.theme-dark .prompt-bar button {
 
 .pill.active {
   background: var(--ink);
-  color: var(--surface);
+  color: var(--paper);
   border-color: var(--ink);
 }
 
@@ -359,12 +388,12 @@ input[type='range'] {
 .key-box {
   width: 100%;
   border: 1px solid var(--rule);
-  border-radius: 6px;
+  border-radius: 2px;
   background: transparent;
   color: var(--ink);
   font-family: 'Inter', sans-serif;
   font-size: 12px;
-  padding: 8px 10px;
+  padding: 7px 9px;
   outline: none;
 }
 
@@ -383,24 +412,20 @@ input[type='range'] {
   appearance: none;
   width: 100%;
   border: 1px solid var(--ink);
-  border-radius: 6px;
+  border-radius: 2px;
   background: var(--ink);
-  color: #f8f6f1;
+  color: var(--paper);
   font-family: 'Inter', sans-serif;
   font-size: 12px;
   font-weight: 500;
-  padding: 8px 12px;
+  padding: 7px 12px;
   cursor: pointer;
-}
-
-body.theme-dark .primary-btn {
-  color: #141518;
 }
 
 .ghost-btn {
   appearance: none;
   border: 1px solid var(--rule);
-  border-radius: 6px;
+  border-radius: 2px;
   background: transparent;
   color: var(--ink);
   font-family: 'Inter', sans-serif;
@@ -425,14 +450,18 @@ body.theme-dark .primary-btn {
   color: #b83b2a;
 }
 
-@media (max-width: 680px) {
+@media (max-width: 780px) {
+  .gallery-top,
+  .bottom-dock {
+    padding: 0 14px;
+  }
+  .wordmark p {
+    display: none;
+  }
   .study-bar {
-    gap: 14px;
-    padding: 7px 14px;
+    gap: 12px;
   }
   .drawer {
-    left: 16px;
-    right: 16px;
-    width: auto;
+    width: 100%;
   }
 }
