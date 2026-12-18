@@ -129,11 +129,17 @@ export class ArchitectureScene {
     this.galleryGroup = this._buildCantileverGallery();
     this.cloisterGroup = this._buildCourtyardCloister();
     this.belvedereGroup = this._buildHelicalBelvedere();
+    this.customGroup = new THREE.Group();
+    this.customGroup.visible = false;
+    this.customLouvers = [];
+    this.customFloors = [];
+    this.customWaterMeshes = [];
 
     this.scene.add(this.pavilionGroup);
     this.scene.add(this.galleryGroup);
     this.scene.add(this.cloisterGroup);
     this.scene.add(this.belvedereGroup);
+    this.scene.add(this.customGroup);
 
     this._buildPostProcessing();
     this.applySpec(this.spec, true);
@@ -652,6 +658,289 @@ export class ArchitectureScene {
     return g;
   }
 
+  // ==================== GENERATIVE CUSTOM BLUEPRINT BUILDER ====================
+  buildCustomStructure(bp) {
+    // Clear previous custom structure & water meshes
+    while (this.customGroup.children.length > 0) {
+      const child = this.customGroup.children[0];
+      this.customGroup.remove(child);
+      child.traverse((o) => {
+        if (o.geometry) o.geometry.dispose();
+      });
+    }
+    this.waterMeshes = this.waterMeshes.filter((w) => !this.customWaterMeshes.includes(w));
+    this.customWaterMeshes = [];
+    this.layeredParts = this.layeredParts.filter((p) => p.study !== 'custom');
+    this.customLouvers = [];
+    this.customFloors = [];
+
+    const g = this.customGroup;
+    const W = Math.max(10, Math.min(26, bp.width || 18));
+    const D = Math.max(8, Math.min(22, bp.depth || 14));
+    const stories = Math.max(1, Math.min(14, Math.round(bp.stories || 1)));
+    const colCount = Math.max(2, Math.min(14, Math.round(bp.columnCount || 6)));
+
+    // Layer 0: Base plinth + water style
+    const base = new THREE.Group();
+    this._addBlock(base, W + 10, 0.44, D + 10, 0, 0.42, 0, this.secondaryStoneMat);
+    this._addBlock(base, W + 6, 0.46, D + 6, 0, 0.84, 0, this.primaryStoneMat);
+
+    if (bp.waterStyle === 'circular') {
+      const r = Math.max(W, D) * 0.56;
+      const wMesh = this._createMirrorWater(new THREE.CircleGeometry(r, 64), 1.1);
+      base.add(wMesh);
+      this.customWaterMeshes.push(wMesh);
+      const curb = new THREE.Mesh(new THREE.RingGeometry(r - 0.1, r + 0.5, 64), this.primaryStoneMat);
+      curb.rotation.x = -Math.PI / 2;
+      curb.position.y = 1.12;
+      base.add(curb);
+    } else if (bp.waterStyle === 'moat') {
+      const wMesh = this._createMirrorWater(new THREE.PlaneGeometry(W + 5.2, D + 5.2), 1.09);
+      base.add(wMesh);
+      this.customWaterMeshes.push(wMesh);
+      this._addBlock(base, W * 0.86, 0.42, D * 0.86, 0, 1.12, 0, this.primaryStoneMat);
+    } else if (bp.waterStyle !== 'none') {
+      const wMesh = this._createMirrorWater(new THREE.PlaneGeometry(W + 2.4, D * 0.58), 1.09);
+      wMesh.position.set(0, 1.09, D * 0.36);
+      base.add(wMesh);
+      this.customWaterMeshes.push(wMesh);
+    }
+
+    if (bp.hasBridge || bp.form === 'bridge') {
+      // Sculptural stone/timber crossing bridge
+      this._addBlock(base, 3.0, 0.24, D * 0.85, 0, 1.24, D * 0.45, this.woodMat);
+      this._addBlock(base, 0.1, 0.9, D * 0.82, -1.42, 1.72, D * 0.45, this.accentMetalMat);
+      this._addBlock(base, 0.1, 0.9, D * 0.82, 1.42, 1.72, D * 0.45, this.accentMetalMat);
+    }
+    if (bp.hasStairs) {
+      for (let s = 0; s < 6; s++) {
+        this._addBlock(base, W * 0.38, 0.2, 0.62, 0, 0.26 + s * 0.18, D * 0.5 + 3.2 - s * 0.52, this.primaryStoneMat);
+      }
+    }
+    g.add(this._registerLayer(base, 0, 'custom'));
+
+    // Primary Architectural Massing by Form
+    let topY = 5.6;
+
+    if (bp.form === 'amphitheater') {
+      const tiers = Math.max(4, Math.min(8, stories + 3));
+      for (let t = 0; t < tiers; t++) {
+        const ringGroup = new THREE.Group();
+        const rInner = 4.2 + t * 1.45;
+        const rOuter = rInner + 1.35;
+        const y = 1.2 + t * 0.68;
+        const arc = new THREE.Mesh(
+          new THREE.CylinderGeometry(rOuter, rOuter, 0.65, 48, 1, false, Math.PI * 0.15, Math.PI * 1.7),
+          t % 2 === 0 ? this.primaryStoneMat : this.secondaryStoneMat
+        );
+        arc.position.y = y;
+        arc.castShadow = true;
+        arc.receiveShadow = true;
+        ringGroup.add(arc);
+        // Cut inner hollow feel via raised central sanctuary stage
+        g.add(this._registerLayer(ringGroup, 0.6 + t * 0.28, 'custom'));
+      }
+      // Central warm stage plinth
+      const stage = new THREE.Group();
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 4.1, 0.45, 40), this.primaryStoneMat);
+      disc.position.y = 1.35;
+      disc.receiveShadow = true;
+      stage.add(disc);
+      this._addBlock(stage, 1.1, 2.2, 1.1, 0, 2.65, -1.2, this.accentMetalMat);
+      g.add(this._registerLayer(stage, 1.0, 'custom'));
+      topY = 1.4 + tiers * 0.72;
+    } else if (bp.form === 'ziggurat') {
+      const tiers = Math.max(4, Math.min(9, stories));
+      for (let t = 0; t < tiers; t++) {
+        const tierG = new THREE.Group();
+        const scale = 1 - (t / tiers) * 0.68;
+        const y = 1.55 + t * 1.35;
+        this._addBlock(tierG, W * scale, 1.26, D * scale, 0, y, 0, t % 2 === 0 ? this.primaryStoneMat : this.secondaryStoneMat);
+        // Recessed warm light reveal per tier
+        this._addBlock(tierG, W * scale * 0.86, 0.22, D * scale * 0.86, 0, y + 0.66, 0, this.warmInteriorMat, false, false);
+        g.add(this._registerLayer(tierG, 0.8 + t * 0.35, 'custom'));
+      }
+      topY = 1.6 + tiers * 1.35;
+    } else if (bp.form === 'tower') {
+      const coreH = stories * 1.15 + 1.8;
+      const coreG = new THREE.Group();
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.3, coreH, 28), this.warmInteriorMat);
+      core.position.y = coreH * 0.5 + 1.0;
+      core.castShadow = true;
+      coreG.add(core);
+      g.add(this._registerLayer(coreG, 0.6, 'custom'));
+
+      const twistRad = THREE.MathUtils.degToRad(bp.twistDeg || 6);
+      for (let i = 0; i < stories; i++) {
+        const fl = new THREE.Group();
+        const y = 1.7 + i * 1.12;
+        fl.position.y = y;
+        const taper = 1 - (i / Math.max(stories, 1)) * 0.28;
+        const fw = Math.min(13, W * 0.68) * taper;
+        const fd = Math.min(9.5, D * 0.68) * taper;
+        this._addBlock(fl, fw, 0.26, fd, 0, 0, 0, this.primaryStoneMat);
+        this._addBlock(fl, fw * 0.84, 0.82, fd * 0.84, 0, 0.54, 0, this.glassMat, false, false);
+        const px = fw * 0.42;
+        const pz = fd * 0.42;
+        this._addBlock(fl, 0.3, 0.86, 0.3, px, 0.54, pz, this.secondaryStoneMat);
+        this._addBlock(fl, 0.3, 0.86, 0.3, -px, 0.54, pz, this.secondaryStoneMat);
+        this._addBlock(fl, 0.3, 0.86, 0.3, px, 0.54, -pz, this.secondaryStoneMat);
+        this._addBlock(fl, 0.3, 0.86, 0.3, -px, 0.54, -pz, this.secondaryStoneMat);
+        fl.rotation.y = i * twistRad;
+        fl.userData = { idx: i, twistRad };
+        g.add(this._registerLayer(fl, 1.0 + (i / stories) * 2.4, 'custom'));
+        this.customFloors.push(fl);
+      }
+      topY = 1.9 + stories * 1.12;
+    } else if (bp.form === 'rotunda') {
+      const radius = Math.min(W, D) * 0.44;
+      const body = new THREE.Group();
+      const drum = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 0.78, radius * 0.78, 4.6, 40),
+        bp.hasGlassAtrium ? this.glassMat : this.primaryStoneMat
+      );
+      drum.position.y = 3.5;
+      drum.castShadow = !bp.hasGlassAtrium;
+      body.add(drum);
+      const glowCore = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 0.52, radius * 0.52, 3.8, 32),
+        this.warmInteriorMat
+      );
+      glowCore.position.y = 3.2;
+      body.add(glowCore);
+      // Perimeter colonnade ring
+      for (let i = 0; i < Math.max(8, colCount); i++) {
+        const ang = (i / Math.max(8, colCount)) * Math.PI * 2;
+        this._addBlock(body, 0.42, 5.0, 0.42, Math.cos(ang) * radius, 3.6, Math.sin(ang) * radius, this.primaryStoneMat);
+      }
+      g.add(this._registerLayer(body, 1.5, 'custom'));
+      topY = 6.2;
+    } else {
+      // Pavilion / Chapel / Courtyard / Bridge / Multi-story Gallery
+      const floorH = bp.form === 'chapel' ? 6.2 : 4.2;
+      for (let s = 0; s < Math.min(stories, 4); s++) {
+        const fl = new THREE.Group();
+        const yBase = 1.2 + s * floorH;
+        const offsetX = s % 2 === 1 ? 1.8 : 0;
+        const fw = W * (1 - s * 0.08);
+        const fd = D * 0.62;
+        // Back wall + warm interior wash
+        this._addBlock(fl, fw, floorH, 0.52, offsetX, yBase + floorH * 0.5, -fd * 0.5, this.primaryStoneMat);
+        this._addBlock(fl, fw * 0.84, floorH * 0.8, 0.16, offsetX, yBase + floorH * 0.48, -fd * 0.5 + 0.36, this.warmInteriorMat, false, false);
+        // Side wall or curved wall
+        if (bp.hasCurveWall && s === 0) {
+          const cw = new THREE.Mesh(
+            new THREE.CylinderGeometry(fd * 0.62, fd * 0.62, floorH, 32, 1, true, Math.PI * 0.1, Math.PI * 0.45),
+            this.primaryStoneMat
+          );
+          cw.position.set(fw * 0.36, yBase + floorH * 0.5, 0);
+          cw.castShadow = true;
+          fl.add(cw);
+        } else {
+          this._addBlock(fl, 0.52, floorH, fd, offsetX - fw * 0.5, yBase + floorH * 0.5, 0, this.primaryStoneMat);
+        }
+        // Glass facade
+        if (bp.hasGlassAtrium || bp.form !== 'chapel') {
+          this._addBlock(fl, fw * 0.9, floorH * 0.92, 0.08, offsetX, yBase + floorH * 0.48, fd * 0.44, this.glassMat, false, false);
+        }
+        // Columns / Arches along front facade
+        for (let c = 0; c < colCount; c++) {
+          const x = offsetX - fw * 0.46 + (c / Math.max(1, colCount - 1)) * (fw * 0.92);
+          this._addBlock(fl, 0.42, floorH, 0.42, x, yBase + floorH * 0.5, fd * 0.48, this.primaryStoneMat);
+          if (bp.hasArches && c < colCount - 1) {
+            const span = (fw * 0.92) / Math.max(1, colCount - 1);
+            const arch = new THREE.Mesh(
+              new THREE.TorusGeometry(span * 0.5, 0.22, 12, 24, Math.PI),
+              this.primaryStoneMat
+            );
+            arch.position.set(x + span * 0.5, yBase + floorH - span * 0.45, fd * 0.48);
+            arch.castShadow = true;
+            fl.add(arch);
+          }
+        }
+        // Kinetic bronze louvers
+        if (bp.hasLouvers && s === 0) {
+          const lCount = Math.min(26, Math.round(fw * 1.2));
+          for (let i = 0; i < lCount; i++) {
+            const lx = offsetX - fw * 0.44 + (i / Math.max(1, lCount - 1)) * (fw * 0.88);
+            const fin = this._addBlock(fl, 0.07, floorH * 0.92, 0.44, lx, yBase + floorH * 0.48, fd * 0.42, this.accentMetalMat);
+            fin.userData.index = i;
+            this.customLouvers.push(fin);
+          }
+        }
+        if (s > 0) {
+          this._addBlock(fl, fw + 1.2, 0.42, fd + 1.2, offsetX, yBase, 0, this.primaryStoneMat);
+        }
+        g.add(this._registerLayer(fl, 1.2 + s * 1.0, 'custom'));
+      }
+      topY = 1.2 + Math.min(stories, 4) * floorH;
+    }
+
+    // Roof Layer
+    const roof = new THREE.Group();
+    roof.position.y = topY;
+    if (bp.roofStyle === 'dome') {
+      const r = Math.min(W, D) * 0.46;
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(r, 40, 24, 0, Math.PI * 2, 0, Math.PI * 0.5),
+        bp.hasGlassAtrium ? this.glassMat : this.primaryStoneMat
+      );
+      dome.castShadow = !bp.hasGlassAtrium;
+      roof.add(dome);
+      // Bronze meridian ribs on the dome
+      for (let i = 0; i < 8; i++) {
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(r + 0.05, 0.08, 8, 32, Math.PI), this.accentMetalMat);
+        rib.rotation.y = (i / 8) * Math.PI;
+        roof.add(rib);
+      }
+    } else if (bp.roofStyle === 'vault') {
+      const r = D * 0.36;
+      const vault = new THREE.Mesh(
+        new THREE.CylinderGeometry(r, r, W + 2.4, 36, 1, false, 0, Math.PI),
+        this.primaryStoneMat
+      );
+      vault.rotation.z = Math.PI / 2;
+      vault.castShadow = true;
+      vault.receiveShadow = true;
+      roof.add(vault);
+    } else if (bp.roofStyle === 'gable') {
+      const shape = new THREE.Shape();
+      shape.moveTo(-D * 0.45, 0);
+      shape.lineTo(0, 4.2);
+      shape.lineTo(D * 0.45, 0);
+      shape.closePath();
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: W + 2.2, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05 });
+      geo.center();
+      const gable = new THREE.Mesh(geo, this.primaryStoneMat);
+      gable.rotation.y = Math.PI / 2;
+      gable.position.y = 2.0;
+      gable.castShadow = true;
+      gable.receiveShadow = true;
+      roof.add(gable);
+    } else if (bp.roofStyle === 'ring') {
+      const torus = new THREE.Mesh(new THREE.TorusGeometry(Math.min(W, D) * 0.42, 0.85, 16, 48), this.primaryStoneMat);
+      torus.rotation.x = Math.PI / 2;
+      torus.castShadow = true;
+      roof.add(torus);
+    } else if (bp.roofStyle !== 'stepped') {
+      // Sculptural cantilevered flat slab with coffered ribs
+      this._addBlock(roof, W + 4.4, 0.54, D * 0.88 + 3.2, 0, 0.25, 0, this.primaryStoneMat);
+      for (let r = -4; r <= 4; r++) {
+        this._addBlock(roof, 0.16, 0.22, D * 0.78, r * (W * 0.11), -0.1, 0, this.secondaryStoneMat);
+      }
+    }
+
+    if (bp.hasSpire) {
+      const spire = new THREE.Mesh(new THREE.ConeGeometry(0.95, 9.5, 6), this.accentMetalMat);
+      spire.position.set(W * 0.28, 4.8, -D * 0.18);
+      spire.castShadow = true;
+      roof.add(spire);
+    }
+
+    g.add(this._registerLayer(roof, 3.2, 'custom'));
+    this.triggerAssembly();
+  }
+
   // ==================== PUBLIC CONTROLS ====================
   applySpec(partialSpec, immediate = false) {
     const typologyChanged = partialSpec.typology && partialSpec.typology !== this.targetSpec.typology;
@@ -666,10 +955,13 @@ export class ArchitectureScene {
         mat.needsUpdate = true;
       }
     }
+    if (partialSpec.typology === 'custom' && partialSpec.blueprint) {
+      this.buildCustomStructure(partialSpec.blueprint);
+    }
     if (immediate) {
       this.spec = { ...this.targetSpec };
       this._syncColors(1.0);
-    } else if (typologyChanged) {
+    } else if (typologyChanged && partialSpec.typology !== 'custom') {
       this.triggerAssembly();
     }
     this._syncEnvironment();
@@ -746,7 +1038,7 @@ export class ArchitectureScene {
     this.explodeAmount += (this.targetExplode - this.explodeAmount) * Math.min(1, dt * 5.0);
     this.sectionCut += (this.targetSection - this.sectionCut) * Math.min(1, dt * 6.0);
     if (this._assembling) {
-      this.assemblyTime = Math.min(1, this.assemblyTime + dt * 0.85);
+      this.assemblyTime = Math.min(1, this.assemblyTime + dt * 1.25);
       if (this.assemblyTime >= 1) this._assembling = false;
     }
 
@@ -773,6 +1065,7 @@ export class ArchitectureScene {
     this.galleryGroup.visible = this.spec.typology === 'gallery';
     this.cloisterGroup.visible = this.spec.typology === 'cloister';
     this.belvedereGroup.visible = this.spec.typology === 'belvedere';
+    this.customGroup.visible = this.spec.typology === 'custom';
 
     const energy = audioFeatures?.energy || 0;
     const bass = audioFeatures?.bass || 0;
@@ -835,6 +1128,16 @@ export class ArchitectureScene {
         const kineticWave = Math.sin(this.time * 0.5 + i * 0.4) * (0.04 + energy * 0.14) * this.spec.louverWave;
         floor.rotation.y = i * twistPerFloor + kineticWave;
         floor.scale.set(this.spec.roofCantilever, 1, 1);
+      }
+    } else if (this.customGroup.visible) {
+      for (const l of this.customLouvers) {
+        const w = Math.sin(this.time * waveSpeed + l.userData.index * 0.24) * 0.26 * this.spec.louverWave;
+        l.rotation.y = baseRad + w + energy * 0.3;
+      }
+      for (const floor of this.customFloors) {
+        const i = floor.userData.idx;
+        const kineticWave = Math.sin(this.time * 0.5 + i * 0.4) * (0.03 + energy * 0.12) * this.spec.louverWave;
+        floor.rotation.y = i * (floor.userData.twistRad || 0.1) + kineticWave;
       }
     }
 

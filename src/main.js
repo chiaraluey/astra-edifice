@@ -44,12 +44,23 @@ hudRoot.innerHTML = `
     <button class="controls-trigger" id="btn-controls">Controls</button>
   </header>
 
-  <nav class="study-bar" id="study-tabs">
-    ${ARCHITECTURAL_STUDIES.map(
-      (s, i) =>
-        `<button class="study-link ${i === 0 ? 'active' : ''}" data-study="${s.id}">${s.label}</button>`
-    ).join('')}
-  </nav>
+  <div class="bottom-dock">
+    <form class="prompt-bar" id="prompt-form">
+      <input
+        type="text"
+        id="quick-prompt"
+        placeholder="Describe a structure — e.g. glass dome over a round pool, brutalist chapel with arches…"
+        autocomplete="off"
+      />
+      <button type="submit" id="btn-quick-build">Build</button>
+    </form>
+    <nav class="study-bar" id="study-tabs">
+      ${ARCHITECTURAL_STUDIES.map(
+        (s, i) =>
+          `<button class="study-link ${i === 0 ? 'active' : ''}" data-study="${s.id}">${s.label}</button>`
+      ).join('')}
+    </nav>
+  </div>
 
   <aside class="drawer collapsed" id="drawer">
     <div class="drawer-group">
@@ -139,6 +150,9 @@ hudRoot.innerHTML = `
 
 const els = {
   studyTitle: document.getElementById('study-title'),
+  promptForm: document.getElementById('prompt-form'),
+  quickPrompt: document.getElementById('quick-prompt'),
+  btnQuickBuild: document.getElementById('btn-quick-build'),
   studyTabs: document.getElementById('study-tabs'),
   camTabs: document.getElementById('cam-tabs'),
   btnControls: document.getElementById('btn-controls'),
@@ -235,38 +249,51 @@ els.slSun.addEventListener('input', () => scene.applySpec({ sunHour: Number(els.
 els.slCant.addEventListener('input', () => scene.applySpec({ roofCantilever: Number(els.slCant.value) }));
 els.slLouver.addEventListener('input', () => scene.applySpec({ louverAngle: Number(els.slLouver.value) }));
 
-els.btnAstraDesign.addEventListener('click', async () => {
+async function generateFromBrief(rawBrief) {
   if (state.busy) return;
-  const brief = els.briefInput.value.trim();
+  const brief = (rawBrief || '').trim();
   if (!brief) return;
 
   state.busy = true;
   state.statusError = false;
   state.status = 'Designing…';
+  els.btnQuickBuild.textContent = 'Building…';
   syncStatus();
 
   try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 3500);
     const resp = await fetch('/api/astra-design', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: ctrl.signal,
       body: JSON.stringify({
         brief,
         apiKey: els.apiKeyInput.value.trim() || undefined,
       }),
     });
+    clearTimeout(timer);
     const data = await resp.json();
     if (!resp.ok) throw new Error(data.error || 'Astra unavailable');
     applySpecToUI(data.spec);
-    scene.triggerAssembly();
     state.status = `Generated with ${data.model}.`;
   } catch (err) {
     applySpecToUI(interpretBriefLocally(brief));
-    scene.triggerAssembly();
-    state.status = `Rendered locally (${err.message}).`;
+    state.status = `Built locally.`;
   } finally {
     state.busy = false;
+    els.btnQuickBuild.textContent = 'Build';
     syncStatus();
   }
+}
+
+els.promptForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  generateFromBrief(els.quickPrompt.value);
+});
+
+els.btnAstraDesign.addEventListener('click', () => {
+  generateFromBrief(els.briefInput.value);
 });
 
 els.btnSound.addEventListener('click', () => {

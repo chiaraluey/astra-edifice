@@ -217,56 +217,111 @@ export const SOUNDSCAPES = [
   },
 ];
 
-// Deterministic local architectural brief interpreter (used when hosted statically or without OpenAI credits)
+// Generative local architectural brief interpreter — constructs a custom 3D blueprint for any prompt
 export function interpretBriefLocally(brief) {
-  const b = (brief || '').toLowerCase();
+  const raw = (brief || '').trim();
+  const b = raw.toLowerCase();
 
-  let typology = 'pavilion';
-  if (/tower|spiral|helix|helical|belvedere|tall|vertical|twist|spire/.test(b)) {
-    typology = 'belvedere';
-  } else if (/courtyard|cloister|bath|sanctuary|temple|monastery|arcade|zumthor/.test(b)) {
-    typology = 'cloister';
-  } else if (/gallery|museum|cliff|cantilever|library|stacked|stair|brutalist/.test(b)) {
-    typology = 'gallery';
-  }
+  let hash = 0;
+  for (let i = 0; i < b.length; i++) hash = (hash * 31 + b.charCodeAt(i)) | 0;
+  const rand = (n) => (Math.abs(hash >> n) % 100) / 100;
 
   let material = 'travertine';
-  if (/dusk|night|dark|slate|vals|quartz|obsidian|bath|noir|moody|candle/.test(b)) {
+  if (/dusk|night|dark|slate|vals|quartz|obsidian|bath|noir|moody|candle|black|basalt|gothic/.test(b)) {
     material = 'quartzite';
-  } else if (/concrete|ando|brutalist|gray|grey|overcast|raw|monolith/.test(b)) {
+  } else if (/concrete|ando|brutalist|gray|grey|overcast|raw|monolith|tower|modern|industrial/.test(b)) {
     material = 'concrete';
   }
 
-  let sunHour = 15.6;
-  if (/dawn|sunrise|early|morning/.test(b)) sunHour = 8.4;
-  else if (/noon|midday|high sun|bright/.test(b)) sunHour = 12.5;
-  else if (/late afternoon|golden|raking|long shadow/.test(b)) sunHour = 16.5;
-  else if (/dusk|sunset|twilight|evening|night/.test(b)) sunHour = 17.9;
+  let sunHour = 15.4;
+  if (/dawn|sunrise|early|morning/.test(b)) sunHour = 7.4;
+  else if (/noon|midday|high sun|bright/.test(b)) sunHour = 12.6;
+  else if (/golden|sunset|late|raking/.test(b)) sunHour = 17.3;
+  else if (/dusk|twilight|evening|night|dark/.test(b)) sunHour = 18.2;
 
-  const roofCantilever = /deep|dramatic|extreme|wide|long|cantilever/.test(b) ? 1.28 : 1.04;
-  const elevationHeight = /tall|soaring|cathedral|monumental/.test(b) ? 1.2 : /low|horizontal|serene/.test(b) ? 0.92 : 1.04;
-  const louverAngle = /closed|shaded|intimate/.test(b) ? 64 : /open|airy|transparent/.test(b) ? 12 : 30;
-  const interiorLight = material === 'quartzite' || sunHour > 17 ? 0.9 : 0.5;
+  let form = 'pavilion';
+  if (/amphitheater|theater|arena|stadium|colosseum|bowl|rings/.test(b)) form = 'amphitheater';
+  else if (/ziggurat|pyramid|stepped|terrace|aztec|mayan|babel/.test(b)) form = 'ziggurat';
+  else if (/tower|skyscraper|spiral|helix|tall|belvedere|lighthouse|obelisk/.test(b)) form = 'tower';
+  else if (/rotunda|dome|pantheon|observatory|greenhouse|round|circular|sphere/.test(b)) form = 'rotunda';
+  else if (/chapel|church|cathedral|sanctuary|abbey|monastery|shrine/.test(b)) form = 'chapel';
+  else if (/bridge|viaduct|aqueduct|skywalk|overpass|crossing/.test(b)) form = 'bridge';
+  else if (/courtyard|cloister|plaza|atrium|garden|patio|bathhouse/.test(b)) form = 'courtyard';
 
-  const labelMap = {
-    pavilion: 'Water Pavilion',
-    gallery: 'Cantilevered Gallery',
-    cloister: 'Peristyle Cloister',
-    belvedere: 'Helical Belvedere',
+  let roofStyle = 'flat';
+  if (/dome|pantheon|observatory|greenhouse|cupola|rotunda/.test(b)) roofStyle = 'dome';
+  else if (/vault|barrel|tunnel|arch roof|curved roof|shell|hangar/.test(b)) roofStyle = 'vault';
+  else if (/gable|pitched|a-frame|chapel|house|cabin|tea house|pagoda|barn|triangle/.test(b)) roofStyle = 'gable';
+  else if (/ring|oculus|donut|circular roof|halo/.test(b)) roofStyle = 'ring';
+  else if (/stepped|ziggurat|pyramid|tiered/.test(b)) roofStyle = 'stepped';
+
+  let waterStyle = 'pool';
+  if (/no water|dry|desert|mountain|cliff/.test(b)) waterStyle = 'none';
+  else if (/moat|island|surrounded|lake|floating|bridge|lagoon/.test(b)) waterStyle = 'moat';
+  else if (/round pool|circular|rotunda|amphitheater|tower|fountain/.test(b)) waterStyle = 'circular';
+
+  let stories = 1;
+  const numMatch = b.match(/(\d+)\s*(story|stories|floor|floors|level|levels|tier|tiers)/);
+  if (numMatch) {
+    stories = Math.max(1, Math.min(14, parseInt(numMatch[1], 10)));
+  } else if (form === 'tower') {
+    stories = 8 + Math.floor(rand(2) * 5);
+  } else if (form === 'ziggurat') {
+    stories = 5 + Math.floor(rand(3) * 3);
+  } else if (/multi|stacked|two|double|gallery|museum|library/.test(b)) {
+    stories = 3;
+  }
+
+  const twistDeg = /twist|spiral|helix|rotate|swirl/.test(b) ? 10 + Math.floor(rand(4) * 8) : 0;
+  const colMatch = b.match(/(\d+)\s*(column|columns|pillar|pillars|arch|arches)/);
+  const columnCount = colMatch
+    ? Math.max(2, Math.min(14, parseInt(colMatch[1], 10)))
+    : /column|pillar|temple|colonade|colonnade|greek|roman|classical|arch/.test(b)
+      ? 8
+      : 6;
+
+  const width = /wide|long|grand|monumental|hall|bridge/.test(b)
+    ? 24
+    : /small|tiny|intimate|tea|cabin/.test(b)
+      ? 13
+      : 18 + Math.round(rand(1) * 4);
+  const depth = /deep|square|courtyard|rotunda|dome/.test(b) ? 16 : 11 + Math.round(rand(5) * 4);
+
+  const blueprint = {
+    form,
+    roofStyle,
+    waterStyle,
+    stories,
+    width,
+    depth,
+    columnCount,
+    twistDeg,
+    hasArches: /arch|arches|arcade|aqueduct|roman|cathedral|cloister|bridge/.test(b),
+    hasSpire: /spire|bell|steeple|minaret|needle|lighthouse|obelisk|chapel/.test(b),
+    hasStairs: /stair|steps|grand|entrance|temple|ziggurat|amphitheater|terrace/.test(b),
+    hasBridge: /bridge|walkway|pier|crossing|skywalk|moat|island|tea house/.test(b),
+    hasCurveWall: /curve|curved|organic|wave|ando|shell|fluid|rotunda/.test(b),
+    hasLouvers: /louver|slat|fin|screen|timber|wood|modern|pavilion|gallery|shade/.test(b),
+    hasGlassAtrium: /glass|atrium|greenhouse|transparent|crystal|light|conservatory|modern|tower/.test(b),
   };
 
+  const cleanTitle = raw
+    ? raw.slice(0, 52).replace(/^\w/, (c) => c.toUpperCase())
+    : 'Custom Architectural Study';
+
   return {
-    title: `Parametric Study — ${labelMap[typology]}`,
-    architectNote: `Interpreted "${brief.trim().slice(0, 72)}" in ${MATERIALS[material].name.toLowerCase()} with ${sunHour.toFixed(1)}h solar raking.`,
-    typology,
+    title: cleanTitle,
+    architectNote: `Generated ${form} in ${MATERIALS[material].name.toLowerCase()}.`,
+    typology: 'custom',
+    blueprint,
     material,
     sunHour,
-    sunAzimuth: 44 + (b.length % 45),
-    roofCantilever,
-    elevationHeight,
-    louverAngle,
-    louverWave: 0.8,
-    oculusScale: 1.0,
-    interiorLight,
+    sunAzimuth: 18 + Math.round(rand(6) * 38),
+    roofCantilever: /deep|dramatic|wide|cantilever|overhang/.test(b) ? 1.24 : 1.04,
+    elevationHeight: /tall|soaring|cathedral|monumental/.test(b) ? 1.15 : 1.0,
+    louverAngle: /closed|shaded/.test(b) ? 60 : /open|airy/.test(b) ? 12 : 26,
+    louverWave: 0.75,
+    oculusScale: /oculus|skylight|dome|pantheon/.test(b) ? 1.25 : 1.0,
+    interiorLight: material === 'quartzite' || sunHour > 16.8 ? 0.92 : 0.58,
   };
 }

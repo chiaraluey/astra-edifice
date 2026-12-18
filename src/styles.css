@@ -70,11 +70,8 @@ body {
 
 .wordmark {
   pointer-events: auto;
-  text-shadow: 0 1px 18px rgba(255, 255, 255, 0.45);
-}
-
-body.theme-dark .wordmark {
-  text-shadow: 0 2px 20px rgba(0, 0, 0, 0.55);
+  color: #171614;
+  text-shadow: 0 1px 16px rgba(255, 255, 255, 0.65);
 }
 
 .wordmark h1 {
@@ -90,7 +87,7 @@ body.theme-dark .wordmark {
   font-family: 'Instrument Serif', Georgia, serif;
   font-style: italic;
   font-size: 16px;
-  color: var(--ink-soft);
+  color: rgba(23, 22, 20, 0.72);
 }
 
 .controls-trigger {
@@ -98,7 +95,8 @@ body.theme-dark .wordmark {
   appearance: none;
   border: none;
   background: transparent;
-  color: var(--ink);
+  color: #171614;
+  text-shadow: 0 1px 12px rgba(255, 255, 255, 0.65);
   font-family: 'Inter', sans-serif;
   font-size: 13px;
   font-weight: 400;
@@ -114,17 +112,77 @@ body.theme-dark .wordmark {
   border-bottom-color: var(--ink);
 }
 
-/* Quiet bottom study switcher */
-.study-bar {
+/* Quiet bottom dock: on-canvas prompt bar + study switcher */
+.bottom-dock {
   position: fixed;
-  bottom: 24px;
+  bottom: 22px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 24px;
+  gap: 10px;
+  pointer-events: none;
+  width: min(520px, calc(100vw - 32px));
+}
+
+.prompt-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   pointer-events: auto;
-  padding: 8px 20px;
+  padding: 6px 8px 6px 18px;
+  border-radius: 999px;
+  background: var(--surface);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--rule);
+  box-shadow: var(--shadow);
+}
+
+.prompt-bar input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-family: 'Inter', sans-serif;
+  font-size: 13px;
+  outline: none;
+}
+
+.prompt-bar input::placeholder {
+  color: var(--ink-soft);
+}
+
+.prompt-bar button {
+  appearance: none;
+  border: none;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #f8f6f1;
+  font-family: 'Inter', sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 7px 16px;
+  cursor: pointer;
+  transition: opacity 0.16s ease;
+}
+
+body.theme-dark .prompt-bar button {
+  color: #141518;
+}
+
+.prompt-bar button:hover {
+  opacity: 0.85;
+}
+
+.study-bar {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  pointer-events: auto;
+  padding: 6px 18px;
   border-radius: 999px;
   background: var(--surface);
   backdrop-filter: blur(14px);

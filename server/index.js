@@ -36,11 +36,12 @@ const ARCH_SPEC_SCHEMA = {
     'louverWave',
     'oculusScale',
     'interiorLight',
+    'blueprint',
   ],
   properties: {
     title: { type: 'string' },
     architectNote: { type: 'string' },
-    typology: { type: 'string', enum: ['pavilion', 'gallery', 'cloister', 'belvedere'] },
+    typology: { type: 'string', enum: ['pavilion', 'gallery', 'cloister', 'belvedere', 'custom'] },
     material: { type: 'string', enum: ['travertine', 'concrete', 'quartzite'] },
     sunHour: { type: 'number' },
     sunAzimuth: { type: 'number' },
@@ -50,6 +51,32 @@ const ARCH_SPEC_SCHEMA = {
     louverWave: { type: 'number' },
     oculusScale: { type: 'number' },
     interiorLight: { type: 'number' },
+    blueprint: {
+      type: 'object',
+      additionalProperties: false,
+      required: [
+        'form', 'roofStyle', 'waterStyle', 'stories', 'width', 'depth',
+        'columnCount', 'twistDeg', 'hasArches', 'hasSpire', 'hasStairs',
+        'hasBridge', 'hasCurveWall', 'hasLouvers', 'hasGlassAtrium',
+      ],
+      properties: {
+        form: { type: 'string', enum: ['pavilion', 'tower', 'amphitheater', 'chapel', 'bridge', 'rotunda', 'ziggurat', 'courtyard'] },
+        roofStyle: { type: 'string', enum: ['flat', 'dome', 'vault', 'gable', 'ring', 'stepped'] },
+        waterStyle: { type: 'string', enum: ['pool', 'circular', 'moat', 'none'] },
+        stories: { type: 'number' },
+        width: { type: 'number' },
+        depth: { type: 'number' },
+        columnCount: { type: 'number' },
+        twistDeg: { type: 'number' },
+        hasArches: { type: 'boolean' },
+        hasSpire: { type: 'boolean' },
+        hasStairs: { type: 'boolean' },
+        hasBridge: { type: 'boolean' },
+        hasCurveWall: { type: 'boolean' },
+        hasLouvers: { type: 'boolean' },
+        hasGlassAtrium: { type: 'boolean' },
+      },
+    },
   },
 };
 
@@ -79,7 +106,7 @@ app.post('/api/astra-design', async (req, res) => {
 Interpret this client brief: "${brief.slice(0, 600)}"
 
 Return a precise architectural specification:
-- typology: "pavilion" (cantilevered water pavilion with colonnade & oculus), "gallery" (stacked cantilevered exhibition volumes with exterior stair), "cloister" (four-sided peristyle courtyard & reflecting basin), or "belvedere" (14-story helical twisting concrete observation tower over a circular pool)
+- typology: use "custom" for any user-described structure and populate "blueprint" with exact form, roofStyle, waterStyle, stories (1-14), width (12-26), depth (10-20), columnCount (2-14), twistDeg (0-20), and structural booleans!
 - material: "travertine" (warm Roman limestone, daylight), "concrete" (board-formed architectural concrete, overcast/raking sun), or "quartzite" (dark Vals stone, dusk with warm interior gallery light)
 - sunHour: 6.5 to 19.0 (time of day)
 - sunAzimuth: 0 to 160 (degrees)
