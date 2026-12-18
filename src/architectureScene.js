@@ -1038,7 +1038,7 @@ export class ArchitectureScene {
     this.explodeAmount += (this.targetExplode - this.explodeAmount) * Math.min(1, dt * 5.0);
     this.sectionCut += (this.targetSection - this.sectionCut) * Math.min(1, dt * 6.0);
     if (this._assembling) {
-      this.assemblyTime = Math.min(1, this.assemblyTime + dt * 1.25);
+      this.assemblyTime = Math.min(1, this.assemblyTime + dt * 2.1);
       if (this.assemblyTime >= 1) this._assembling = false;
     }
 
@@ -1089,9 +1089,9 @@ export class ArchitectureScene {
         part.obj.position.y = part.baseY;
         continue;
       }
-      const start = Math.min(0.65, part.layer * 0.16);
-      const localP = easeOutCubic((this.assemblyTime - start) / Math.max(0.2, 1 - start));
-      const assembleDrop = (1 - localP) * (8 + part.layer * 3.0);
+      const start = Math.min(0.45, part.layer * 0.12);
+      const localP = easeOutCubic((this.assemblyTime - start) / Math.max(0.25, 1 - start));
+      const assembleDrop = (1 - localP) * (2.6 + part.layer * 0.9);
       part.obj.position.y = part.baseY + part.layer * explodeLift + assembleDrop;
     }
 
