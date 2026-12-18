@@ -938,7 +938,8 @@ export class ArchitectureScene {
     }
 
     g.add(this._registerLayer(roof, 3.2, 'custom'));
-    this.triggerAssembly();
+    this.assemblyTime = 1;
+    this._assembling = false;
   }
 
   // ==================== PUBLIC CONTROLS ====================
