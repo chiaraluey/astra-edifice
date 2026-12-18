@@ -53,18 +53,19 @@ export class ArchitectureScene {
     this._assembling = false;
     this.layeredParts = [];
 
-    // Renderer
+    // Native hardware-antialiased WebGLRenderer (fast, zero postprocessing/glass glitches)
     this.renderer = new THREE.WebGLRenderer({
-      antialias: false,
+      antialias: true,
       powerPreference: 'high-performance',
-      stencil: false,
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.localClippingEnabled = true;
-    this.renderer.toneMapping = THREE.NoToneMapping;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.04;
     container.appendChild(this.renderer.domElement);
 
     // Scene
@@ -160,7 +161,6 @@ export class ArchitectureScene {
     this.scene.add(this.belvedereGroup);
     this.scene.add(this.customGroup);
 
-    this._buildPostProcessing();
     this.applySpec(this.spec, true);
 
     this._onResize = () => this.resize();
@@ -557,8 +557,7 @@ export class ArchitectureScene {
     curveWall.receiveShadow = true;
     structure.add(curveWall);
 
-    // Warm recessed interior linear light wash + furnished living room & kitchen inside!
-    this._addBlock(structure, 16.8, 4.2, 0.16, 0, 3.85, -7.18, this.warmInteriorMat, false, false);
+    // Furnished living room & kitchen inside (no overlapping glowing slab that z-fights the plaster wall)
     this._buildFurnishedInterior(structure, 16.6, 5.4, 1.48, -4.4, 0);
     this._addBlock(structure, 18.0, 4.8, 0.08, 0, 3.9, -1.6, this.glassMat, false, false);
     for (let m = -4; m <= 4; m++) {
@@ -816,13 +815,12 @@ export class ArchitectureScene {
   }
 
   _preloadGLTFModels() {
+    // Lightweight sculpted furniture GLTF models (omitting 114k-vert plant scans for smooth 60fps)
     const ids = [
       'Sofa_01',
       'ArmChair_01',
       'coffee_table_round_01',
       'bar_chair_round_01',
-      'potted_plant_01',
-      'potted_plant_02',
       'ceramic_vase_01',
     ];
     for (const id of ids) {
@@ -907,12 +905,22 @@ export class ArchitectureScene {
       // Woven bouclé area rug (real PBR fabric texture!)
       this._addBlock(parent, Math.min(4.8, halfW * 0.9), 0.03, Math.min(3.6, d * 0.56), lx, yFloor + 0.095, lz, this.rugMat, false, true);
 
-      // Real sculpted Poly Haven Sofa_01, ArmChair_01, coffee_table_round_01, ceramic_vase_01, potted_plant_01!
+      // Real sculpted Poly Haven Sofa_01, ArmChair_01, coffee_table_round_01, ceramic_vase_01!
       this._placeModel(parent, 'Sofa_01', lx, yFloor + 0.11, innerBackZ + 0.55, 0.94, 0);
       this._placeModel(parent, 'ArmChair_01', lx - 1.95, yFloor + 0.11, lz + 0.45, 0.88, Math.PI * 0.35);
       this._placeModel(parent, 'coffee_table_round_01', lx + 0.15, yFloor + 0.11, lz + 0.35, 0.46, 0);
       this._placeModel(parent, 'ceramic_vase_01', lx + 0.16, yFloor + 0.57, lz + 0.35, 0.34, 0);
-      this._placeModel(parent, 'potted_plant_01', -0.45, yFloor + 0.08, innerBackZ + 0.15, 1.75, 0.4);
+      // Lightweight sculptural terracotta planter + olive shrub
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.19, 0.52, 14), this.terracottaMat);
+      pot.position.set(-0.45, yFloor + 0.34, innerBackZ + 0.15);
+      parent.add(pot);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.72, 8), this.walnutMat);
+      stem.position.set(-0.45, yFloor + 0.85, innerBackZ + 0.15);
+      parent.add(stem);
+      const foliage = new THREE.Mesh(new THREE.DodecahedronGeometry(0.46, 1), this.foliageMat);
+      foliage.scale.set(1.0, 1.25, 1.0);
+      foliage.position.set(-0.45, yFloor + 1.38, innerBackZ + 0.15);
+      parent.add(foliage);
 
       // Museum-framed architectural canvas + brushed-brass gallery picture light
       this._addBlock(parent, 2.26, 1.42, 0.06, lx, yFloor + 2.08, backZ + 0.09, this.walnutMat);
@@ -1798,6 +1806,9 @@ export class ArchitectureScene {
       if (this.walkKeys.KeyS || this.walkKeys.ArrowDown) this.camera.position.addScaledVector(forward, -speed);
       if (this.walkKeys.KeyA || this.walkKeys.ArrowLeft) this.camera.position.addScaledVector(right, -speed);
       if (this.walkKeys.KeyD || this.walkKeys.ArrowRight) this.camera.position.addScaledVector(right, speed);
+      // Keep camera inside reasonable bounds so you never clip into empty void
+      this.camera.position.x = Math.max(-18, Math.min(18, this.camera.position.x));
+      this.camera.position.z = Math.max(-16, Math.min(20, this.camera.position.z));
       const lookTarget = this.camera.position.clone().add(
         new THREE.Vector3(
           -Math.sin(this.walkYaw) * Math.cos(this.walkPitch),
@@ -1815,7 +1826,7 @@ export class ArchitectureScene {
     } else {
       this.controls.update();
     }
-    this.composer.render(dt);
+    this.renderer.render(this.scene, this.camera);
   }
 
   resize() {
@@ -1824,13 +1835,10 @@ export class ArchitectureScene {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
-    this.composer.setSize(w, h);
-    this.n8aoPass.setSize(w, h);
   }
 
   dispose() {
     window.removeEventListener('resize', this._onResize);
-    this.composer.dispose();
     this.renderer.dispose();
   }
 }
