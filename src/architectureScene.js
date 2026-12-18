@@ -4,15 +4,6 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Water } from 'three/addons/objects/Water.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import {
-  EffectComposer,
-  RenderPass,
-  EffectPass,
-  BloomEffect,
-  ToneMappingEffect,
-  ToneMappingMode,
-} from 'postprocessing';
-import { N8AOPostPass } from 'n8ao';
 import { DEFAULT_SPEC, MATERIALS } from './astraScores.js';
 
 function easeOutCubic(t) {
@@ -20,7 +11,7 @@ function easeOutCubic(t) {
   return 1 - Math.pow(1 - x, 3);
 }
 
-function loadPBRPack(loader, prefix, repeatX, repeatY) {
+function loadPBRPack(loader, prefix, repeatX, repeatY, skipDiff = false) {
   const configure = (tex, isSRGB = false) => {
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
@@ -30,7 +21,7 @@ function loadPBRPack(loader, prefix, repeatX, repeatY) {
     return tex;
   };
   return {
-    map: configure(loader.load(`./textures/${prefix}_diff.jpg`), true),
+    map: skipDiff ? null : configure(loader.load(`./textures/${prefix}_diff.jpg`), true),
     normalMap: configure(loader.load(`./textures/${prefix}_nor.jpg`), false),
     roughnessMap: configure(loader.load(`./textures/${prefix}_rough.jpg`), false),
   };
@@ -103,7 +94,13 @@ export class ArchitectureScene {
     // Live 3D Section-Cut Clipping Plane
     this.clipPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 28);
 
-    // Load Real Photographic Poly Haven HDRIs (Day + Golden-Hour Dusk)
+    // Prioritize GLTF furniture models first so Walk Inside is immediately furnished
+    this.gltfLoader = new GLTFLoader();
+    this.modelTemplates = {};
+    this.modelSlots = [];
+    this._preloadGLTFModels();
+
+    // Load Real Photographic Poly Haven HDRIs (Day first, Dusk after day finishes)
     this.hdrs = { day: null, dusk: null };
     this._activeHdr = null;
     this.rgbeLoader = new RGBELoader();
@@ -111,11 +108,11 @@ export class ArchitectureScene {
       tex.mapping = THREE.EquirectangularReflectionMapping;
       this.hdrs.day = tex;
       this._syncEnvironment();
-    });
-    this.rgbeLoader.load('./textures/sky_dusk.hdr', (tex) => {
-      tex.mapping = THREE.EquirectangularReflectionMapping;
-      this.hdrs.dusk = tex;
-      this._syncEnvironment();
+      this.rgbeLoader.load('./textures/sky_dusk.hdr', (duskTex) => {
+        duskTex.mapping = THREE.EquirectangularReflectionMapping;
+        this.hdrs.dusk = duskTex;
+        this._syncEnvironment();
+      });
     });
 
     // Load Real CC0 1K PBR Texture Packs
@@ -129,12 +126,8 @@ export class ArchitectureScene {
       plaster: loadPBRPack(this.texLoader, 'plaster', 3.5, 2.5),
       marble: loadPBRPack(this.texLoader, 'marble', 2.2, 1.5),
       walnut: loadPBRPack(this.texLoader, 'walnut', 2.4, 1.8),
-      rug: loadPBRPack(this.texLoader, 'rug', 6.0, 4.5),
+      rug: loadPBRPack(this.texLoader, 'rug', 6.0, 4.5, true),
     };
-    this.gltfLoader = new GLTFLoader();
-    this.modelTemplates = {};
-    this.modelSlots = [];
-    this._preloadGLTFModels();
     this.waterNormals = this.texLoader.load('./textures/waternormals.jpg', (tex) => {
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
@@ -178,41 +171,6 @@ export class ArchitectureScene {
     this.scene.backgroundIntensity = useDusk ? 0.92 : 1.0;
     this.scene.environment = tex;
     this.scene.environmentIntensity = useDusk ? 0.72 : 0.95;
-  }
-
-  _buildPostProcessing() {
-    this.composer = new EffectComposer(this.renderer, {
-      frameBufferType: THREE.HalfFloatType,
-      multisampling: 4,
-    });
-
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-
-    this.n8aoPass = new N8AOPostPass(
-      this.scene,
-      this.camera,
-      this.container.clientWidth,
-      this.container.clientHeight
-    );
-    this.n8aoPass.configuration.aoRadius = 2.2;
-    this.n8aoPass.configuration.distanceFalloff = 0.85;
-    this.n8aoPass.configuration.intensity = 2.6;
-    this.n8aoPass.configuration.halfRes = true;
-    this.n8aoPass.configuration.aoSamples = 12;
-    this.n8aoPass.configuration.denoiseSamples = 6;
-    this.composer.addPass(this.n8aoPass);
-
-    this.bloomEffect = new BloomEffect({
-      mipmapBlur: true,
-      luminanceThreshold: 1.05,
-      intensity: 0.32,
-      radius: 0.58,
-    });
-    this.toneMappingEffect = new ToneMappingEffect({
-      mode: ToneMappingMode.ACES_FILMIC,
-    });
-
-    this.composer.addPass(new EffectPass(this.camera, this.bloomEffect, this.toneMappingEffect));
   }
 
   _buildLighting() {
