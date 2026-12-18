@@ -15,7 +15,7 @@ const scene = new ArchitectureScene(canvasRoot);
 const audio = new AudioEngine();
 
 const state = {
-  studioOpen: true,
+  studioOpen: false,
   hudHidden: false,
   hasServerKey: false,
   busy: false,
@@ -68,12 +68,12 @@ hudRoot.innerHTML = `
         <button class="seg-btn" data-cam="auto">Auto</button>
       </div>
       <div class="sheet seg-group">
-        <button class="seg-btn active" id="btn-studio">Studio</button>
+        <button class="seg-btn" id="btn-studio">Studio</button>
       </div>
     </div>
   </div>
 
-  <aside class="sheet studio-sheet" id="studio-sheet">
+  <aside class="sheet studio-sheet collapsed" id="studio-sheet">
     <div class="section">
       <div class="section-label">
         <span>GPT-6.3 Astra Brief</span>
