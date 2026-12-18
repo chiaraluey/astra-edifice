@@ -147,10 +147,10 @@ body {
   background: transparent;
   color: var(--ink-muted);
   font-family: 'JetBrains Mono', monospace;
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
+  font-size: 10px;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
-  padding: 8px 12px;
+  padding: 7px 10px;
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
 }

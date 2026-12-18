@@ -1,7 +1,12 @@
 import './styles.css';
 import { ArchitectureScene } from './architectureScene.js';
 import { AudioEngine } from './audioEngine.js';
-import { ARCHITECTURAL_STUDIES, MATERIALS, SOUNDSCAPES } from './astraScores.js';
+import {
+  ARCHITECTURAL_STUDIES,
+  MATERIALS,
+  SOUNDSCAPES,
+  interpretBriefLocally,
+} from './astraScores.js';
 
 const canvasRoot = document.getElementById('canvas-root');
 const hudRoot = document.getElementById('hud-root');
@@ -14,17 +19,19 @@ const state = {
   hudHidden: false,
   hasServerKey: false,
   busy: false,
-  status: 'Ready. Enter an architectural brief or attach audio to invoke GPT-6.3 Astra.',
+  status: 'Ready. Describe a building or attach audio — uses GPT-6.3 Astra with instant local fallback.',
   statusError: false,
   activeCues: SOUNDSCAPES[0].cues,
   activeCueIdx: -1,
 };
 
 fetch('/api/health')
-  .then((r) => r.json())
+  .then((r) => (r.ok ? r.json() : null))
   .then((d) => {
-    state.hasServerKey = Boolean(d.hasServerKey);
-    syncStatus();
+    if (d) {
+      state.hasServerKey = Boolean(d.hasServerKey);
+      syncStatus();
+    }
   })
   .catch(() => {});
 
@@ -75,17 +82,32 @@ hudRoot.innerHTML = `
       <textarea
         id="brief-input"
         class="brief-input"
-        placeholder="e.g. A serene Tadao Ando concrete water chapel at late afternoon with deep cantilevered shadows…"
+        placeholder="e.g. Twisting concrete belvedere tower at golden hour, or Zumthor quartzite bathhouse at dusk…"
       ></textarea>
       <input
         type="password"
         id="api-key-input"
         class="key-input"
-        placeholder="OpenAI API key (sk-…) for live gpt-6.3-astra"
+        placeholder="OpenAI API key (optional — live gpt-6.3-astra)"
         autocomplete="off"
       />
       <button class="action-btn" id="btn-astra-design">Design with GPT-6.3 Astra</button>
       <div class="status-line" id="status-line"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">
+        <span>Architectural Diagram</span>
+        <button class="seg-btn" id="btn-assemble" style="padding:2px 6px;border:1px solid var(--rule);">Assemble</button>
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>EXPLODED AXON</span><strong id="val-explode">0%</strong></div>
+        <input type="range" id="sl-explode" min="0" max="1" step="0.01" value="0" />
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>SECTION CUT</span><strong id="val-section">OFF</strong></div>
+        <input type="range" id="sl-section" min="0" max="1" step="0.01" value="0" />
+      </div>
     </div>
 
     <div class="section">
@@ -114,7 +136,7 @@ hudRoot.innerHTML = `
         <input type="range" id="sl-cant" min="0.72" max="1.38" step="0.02" value="1.05" />
       </div>
       <div class="slider-row">
-        <div class="slider-head"><span>LOUVER ANGLE</span><strong id="val-louver">24°</strong></div>
+        <div class="slider-head"><span>LOUVER / TWIST</span><strong id="val-louver">24°</strong></div>
         <input type="range" id="sl-louver" min="0" max="80" step="1" value="24" />
       </div>
     </div>
@@ -139,7 +161,7 @@ hudRoot.innerHTML = `
     <span class="scale-rule"></span>
     <span>10m</span>
     <span>·</span>
-    <span>DRAG TO ORBIT · H: HIDE UI</span>
+    <span>DRAG: ORBIT · E: EXPLODE · H: HIDE UI</span>
   </div>
 `;
 
@@ -158,6 +180,11 @@ const els = {
   apiKeyInput: document.getElementById('api-key-input'),
   btnAstraDesign: document.getElementById('btn-astra-design'),
   statusLine: document.getElementById('status-line'),
+  btnAssemble: document.getElementById('btn-assemble'),
+  slExplode: document.getElementById('sl-explode'),
+  slSection: document.getElementById('sl-section'),
+  valExplode: document.getElementById('val-explode'),
+  valSection: document.getElementById('val-section'),
   matList: document.getElementById('mat-list'),
   slSun: document.getElementById('sl-sun'),
   slCant: document.getElementById('sl-cant'),
@@ -176,7 +203,7 @@ function syncStatus() {
   els.statusLine.textContent = state.status;
   els.statusLine.className = state.statusError ? 'status-line error' : 'status-line';
   if (state.hasServerKey) {
-    els.apiKeyInput.placeholder = 'Server OPENAI_API_KEY active (optional override)';
+    els.apiKeyInput.placeholder = 'Server OPENAI_API_KEY configured (optional override)';
   }
 }
 
@@ -224,6 +251,21 @@ els.btnStudio.addEventListener('click', () => {
   els.btnStudio.classList.toggle('active', state.studioOpen);
 });
 
+// Diagram controls: Explode, Section Cut, Assemble replay
+els.btnAssemble.addEventListener('click', () => {
+  els.slExplode.value = 0;
+  scene.setExplode(0);
+  scene.triggerAssembly();
+});
+
+els.slExplode.addEventListener('input', () => {
+  scene.setExplode(Number(els.slExplode.value));
+});
+
+els.slSection.addEventListener('input', () => {
+  scene.setSectionCut(Number(els.slSection.value));
+});
+
 // Material selection
 els.matList.addEventListener('click', (e) => {
   const btn = e.target.closest('button[data-mat]');
@@ -236,7 +278,7 @@ els.matList.addEventListener('click', (e) => {
   els.matList.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
 });
 
-// Sliders
+// Daylight & tectonics sliders
 els.slSun.addEventListener('input', () => {
   scene.applySpec({ sunHour: Number(els.slSun.value) });
 });
@@ -247,12 +289,12 @@ els.slLouver.addEventListener('input', () => {
   scene.applySpec({ louverAngle: Number(els.slLouver.value) });
 });
 
-// GPT-6.3 Astra Design from Brief
+// GPT-6.3 Astra Design from Brief (with seamless local parametric fallback)
 els.btnAstraDesign.addEventListener('click', async () => {
   if (state.busy) return;
   const brief = els.briefInput.value.trim();
   if (!brief) {
-    state.status = 'Enter an architectural brief first (e.g. "brutalist concrete water chapel at dusk").';
+    state.status = 'Enter an architectural brief (e.g. "twisting concrete tower at dusk").';
     state.statusError = true;
     syncStatus();
     return;
@@ -274,13 +316,18 @@ els.btnAstraDesign.addEventListener('click', async () => {
       }),
     });
     const data = await resp.json();
-    if (!resp.ok) throw new Error(data.error || 'Astra request failed.');
+    if (!resp.ok) throw new Error(data.error || 'Astra unavailable');
     applySpecToUI(data.spec);
-    state.status = `Rendered by ${data.model}.`;
+    scene.triggerAssembly();
+    state.status = `Designed live by ${data.model}.`;
     state.statusError = false;
   } catch (err) {
-    state.status = err.message;
-    state.statusError = true;
+    // Instant local parametric interpreter so the studio always responds
+    const localSpec = interpretBriefLocally(brief);
+    applySpecToUI(localSpec);
+    scene.triggerAssembly();
+    state.status = `Built via local interpreter (${err.message}).`;
+    state.statusError = false;
   } finally {
     state.busy = false;
     els.btnAstraDesign.textContent = 'Design with GPT-6.3 Astra';
@@ -288,7 +335,7 @@ els.btnAstraDesign.addEventListener('click', async () => {
   }
 });
 
-// Minimalist Acoustic Soundscape & File Upload
+// Acoustic Soundscape & File Upload
 els.btnSound.addEventListener('click', () => {
   if (audio.isPlaying && audio.mode === 'demo') {
     audio.pause();
@@ -369,16 +416,19 @@ els.btnAstraAudio.addEventListener('click', async () => {
   }
 });
 
-// Keyboard shortcut: H to hide HUD cleanly
+// Keyboard shortcuts
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
   if (e.code === 'KeyH') {
     state.hudHidden = !state.hudHidden;
     hudRoot.classList.toggle('hud-hidden', state.hudHidden);
+  } else if (e.code === 'KeyE') {
+    const next = scene.targetExplode > 0.5 ? 0 : 0.85;
+    els.slExplode.value = next;
+    scene.setExplode(next);
   }
 });
 
-// Init
 applySpecToUI(ARCHITECTURAL_STUDIES[0].spec);
 syncStatus();
 
@@ -391,7 +441,6 @@ function animate(now) {
   const features = audio.update();
   scene.update(dt, features);
 
-  // Live architectural telemetry
   const tel = scene.getSunTelemetry();
   els.telTime.textContent = tel.timeStr;
   els.telAlt.textContent = `${tel.altDeg}°`;
@@ -399,8 +448,10 @@ function animate(now) {
   els.valSun.textContent = tel.timeStr;
   els.valCant.textContent = `${tel.cantileverM}m`;
   els.valLouver.textContent = `${Math.round(scene.spec.louverAngle)}°`;
+  els.valExplode.textContent = `${Math.round(scene.explodeAmount * 100)}%`;
+  els.valSection.textContent =
+    scene.sectionCut < 0.02 ? 'OFF' : `${Math.round(scene.sectionCut * 100)}%`;
 
-  // Apply timed audio cues if playing
   if (audio.isPlaying && state.activeCues.length > 0) {
     let idx = 0;
     for (let i = state.activeCues.length - 1; i >= 0; i--) {

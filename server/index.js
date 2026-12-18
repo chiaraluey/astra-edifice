@@ -40,7 +40,7 @@ const ARCH_SPEC_SCHEMA = {
   properties: {
     title: { type: 'string' },
     architectNote: { type: 'string' },
-    typology: { type: 'string', enum: ['pavilion', 'gallery', 'cloister'] },
+    typology: { type: 'string', enum: ['pavilion', 'gallery', 'cloister', 'belvedere'] },
     material: { type: 'string', enum: ['travertine', 'concrete', 'quartzite'] },
     sunHour: { type: 'number' },
     sunAzimuth: { type: 'number' },
@@ -79,7 +79,7 @@ app.post('/api/astra-design', async (req, res) => {
 Interpret this client brief: "${brief.slice(0, 600)}"
 
 Return a precise architectural specification:
-- typology: "pavilion" (cantilevered water pavilion with colonnade & oculus), "gallery" (stacked cantilevered exhibition volumes with exterior stair), or "cloister" (four-sided peristyle courtyard & reflecting basin)
+- typology: "pavilion" (cantilevered water pavilion with colonnade & oculus), "gallery" (stacked cantilevered exhibition volumes with exterior stair), "cloister" (four-sided peristyle courtyard & reflecting basin), or "belvedere" (14-story helical twisting concrete observation tower over a circular pool)
 - material: "travertine" (warm Roman limestone, daylight), "concrete" (board-formed architectural concrete, overcast/raking sun), or "quartzite" (dark Vals stone, dusk with warm interior gallery light)
 - sunHour: 6.5 to 19.0 (time of day)
 - sunAzimuth: 0 to 160 (degrees)

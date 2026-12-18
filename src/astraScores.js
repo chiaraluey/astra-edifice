@@ -9,9 +9,10 @@ export const MATERIALS = {
     fog: '#e6e1d8',
     primaryStone: '#dcd3c4',
     secondaryStone: '#c8beae',
-    accentMetal: '#7a5f42', // warm bronze / oak
+    accentMetal: '#7a5f42',
     glassTint: '#b8c7d4',
-    water: '#7a8a92',
+    waterDeep: '#4a5c66',
+    waterShallow: '#8aa0aa',
     interiorGlow: '#ffdfb0',
     sunColor: '#fff5e4',
     hemiSky: '#f4f7fb',
@@ -27,9 +28,10 @@ export const MATERIALS = {
     fog: '#d8dbde',
     primaryStone: '#9ea3a8',
     secondaryStone: '#7e848a',
-    accentMetal: '#5a4a3a', // weathered cedar
+    accentMetal: '#5a4a3a',
     glassTint: '#9fb2c2',
-    water: '#5d6b75',
+    waterDeep: '#3d4c56',
+    waterShallow: '#71828e',
     interiorGlow: '#ffd8a0',
     sunColor: '#fff2de',
     hemiSky: '#eef3f8',
@@ -39,15 +41,16 @@ export const MATERIALS = {
     id: 'quartzite',
     name: 'Vals Quartzite',
     uiTheme: 'dark',
-    skyTop: '#161b22',
-    skyHorizon: '#2a3038',
-    ground: '#1d2126',
-    fog: '#21262d',
+    skyTop: '#141920',
+    skyHorizon: '#262c35',
+    ground: '#1a1e24',
+    fog: '#1e232a',
     primaryStone: '#3c4249',
     secondaryStone: '#2c3137',
-    accentMetal: '#b59268', // brushed brass
+    accentMetal: '#b89468',
     glassTint: '#4f6270',
-    water: '#182026',
+    waterDeep: '#10161c',
+    waterShallow: '#2b3842',
     interiorGlow: '#ffcb85',
     sunColor: '#ffdcb0',
     hemiSky: '#637080',
@@ -58,24 +61,24 @@ export const MATERIALS = {
 export const DEFAULT_SPEC = {
   title: 'Study 01 — Reflecting Water Pavilion',
   architectNote:
-    'A low cantilevered concrete roof floats above a shallow reflecting basin; 36 vertical timber louvers rotate to modulate raking afternoon light.',
-  typology: 'pavilion', // 'pavilion' | 'gallery' | 'cloister'
+    'A low cantilevered travertine roof floats above a shallow reflecting basin; vertical bronze louvers rotate to slice raking afternoon light.',
+  typology: 'pavilion', // 'pavilion' | 'gallery' | 'cloister' | 'belvedere'
   material: 'travertine', // 'travertine' | 'concrete' | 'quartzite'
-  sunHour: 15.6, // 6.0 to 20.0
-  sunAzimuth: 38, // degrees
-  bayCount: 10, // 6 to 16
-  roofCantilever: 1.0, // 0.6 to 1.45
-  elevationHeight: 1.0, // 0.75 to 1.35
-  louverAngle: 24, // base degrees 0..85
-  louverWave: 0.75, // kinetic amplitude 0..1.5
-  oculusScale: 1.0, // 0.5 to 1.4
-  interiorLight: 0.55, // 0..1
+  sunHour: 15.6,
+  sunAzimuth: 38,
+  bayCount: 10,
+  roofCantilever: 1.05,
+  elevationHeight: 1.0,
+  louverAngle: 24,
+  louverWave: 0.75,
+  oculusScale: 1.0,
+  interiorLight: 0.45,
 };
 
 export const ARCHITECTURAL_STUDIES = [
   {
     id: 'pavilion',
-    label: 'Water Pavilion',
+    label: 'Pavilion',
     spec: {
       ...DEFAULT_SPEC,
       title: 'Study 01 — Reflecting Water Pavilion',
@@ -85,7 +88,6 @@ export const ARCHITECTURAL_STUDIES = [
       material: 'travertine',
       sunHour: 15.6,
       sunAzimuth: 38,
-      bayCount: 10,
       roofCantilever: 1.05,
       elevationHeight: 1.0,
       louverAngle: 24,
@@ -96,7 +98,7 @@ export const ARCHITECTURAL_STUDIES = [
   },
   {
     id: 'gallery',
-    label: 'Cantilever Gallery',
+    label: 'Gallery',
     spec: {
       ...DEFAULT_SPEC,
       title: 'Study 02 — Cantilevered Concrete Gallery',
@@ -104,12 +106,11 @@ export const ARCHITECTURAL_STUDIES = [
         'Three offset board-formed concrete volumes project in opposing cantilevers above a stepped plinth, linked by an exterior monolithic stair.',
       typology: 'gallery',
       material: 'concrete',
-      sunHour: 16.4,
+      sunHour: 16.3,
       sunAzimuth: 58,
-      bayCount: 12,
-      roofCantilever: 1.25,
+      roofCantilever: 1.24,
       elevationHeight: 1.12,
-      louverAngle: 35,
+      louverAngle: 34,
       louverWave: 0.85,
       oculusScale: 0.9,
       interiorLight: 0.65,
@@ -117,7 +118,7 @@ export const ARCHITECTURAL_STUDIES = [
   },
   {
     id: 'cloister',
-    label: 'Courtyard Cloister',
+    label: 'Cloister',
     spec: {
       ...DEFAULT_SPEC,
       title: 'Study 03 — Vals Quartzite Cloister',
@@ -125,9 +126,8 @@ export const ARCHITECTURAL_STUDIES = [
         'A four-sided peristyle arcade frames a still dark-water court; warm gallery light spills through recessed clerestory bays at dusk.',
       typology: 'cloister',
       material: 'quartzite',
-      sunHour: 17.8,
+      sunHour: 17.6,
       sunAzimuth: 72,
-      bayCount: 10,
       roofCantilever: 0.95,
       elevationHeight: 1.05,
       louverAngle: 18,
@@ -136,9 +136,28 @@ export const ARCHITECTURAL_STUDIES = [
       interiorLight: 0.9,
     },
   },
+  {
+    id: 'belvedere',
+    label: 'Belvedere',
+    spec: {
+      ...DEFAULT_SPEC,
+      title: 'Study 04 — Helical Concrete Belvedere',
+      architectNote:
+        'Fourteen progressively rotated concrete floor plates spiral upward from a circular reflecting pool, projecting cantilevered viewing decks.',
+      typology: 'belvedere',
+      material: 'concrete',
+      sunHour: 16.0,
+      sunAzimuth: 48,
+      roofCantilever: 1.08,
+      elevationHeight: 1.05,
+      louverAngle: 28,
+      louverWave: 0.9,
+      oculusScale: 1.0,
+      interiorLight: 0.6,
+    },
+  },
 ];
 
-// Minimalist acoustic soundscapes (ambient architectural piano/cello/chimes — not EDM)
 export const SOUNDSCAPES = [
   {
     id: 'stillness',
@@ -197,3 +216,57 @@ export const SOUNDSCAPES = [
     ],
   },
 ];
+
+// Deterministic local architectural brief interpreter (used when hosted statically or without OpenAI credits)
+export function interpretBriefLocally(brief) {
+  const b = (brief || '').toLowerCase();
+
+  let typology = 'pavilion';
+  if (/tower|spiral|helix|helical|belvedere|tall|vertical|twist|spire/.test(b)) {
+    typology = 'belvedere';
+  } else if (/courtyard|cloister|bath|sanctuary|temple|monastery|arcade|zumthor/.test(b)) {
+    typology = 'cloister';
+  } else if (/gallery|museum|cliff|cantilever|library|stacked|stair|brutalist/.test(b)) {
+    typology = 'gallery';
+  }
+
+  let material = 'travertine';
+  if (/dusk|night|dark|slate|vals|quartz|obsidian|bath|noir|moody|candle/.test(b)) {
+    material = 'quartzite';
+  } else if (/concrete|ando|brutalist|gray|grey|overcast|raw|monolith/.test(b)) {
+    material = 'concrete';
+  }
+
+  let sunHour = 15.6;
+  if (/dawn|sunrise|early|morning/.test(b)) sunHour = 8.4;
+  else if (/noon|midday|high sun|bright/.test(b)) sunHour = 12.5;
+  else if (/late afternoon|golden|raking|long shadow/.test(b)) sunHour = 16.5;
+  else if (/dusk|sunset|twilight|evening|night/.test(b)) sunHour = 17.9;
+
+  const roofCantilever = /deep|dramatic|extreme|wide|long|cantilever/.test(b) ? 1.28 : 1.04;
+  const elevationHeight = /tall|soaring|cathedral|monumental/.test(b) ? 1.2 : /low|horizontal|serene/.test(b) ? 0.92 : 1.04;
+  const louverAngle = /closed|shaded|intimate/.test(b) ? 64 : /open|airy|transparent/.test(b) ? 12 : 30;
+  const interiorLight = material === 'quartzite' || sunHour > 17 ? 0.9 : 0.5;
+
+  const labelMap = {
+    pavilion: 'Water Pavilion',
+    gallery: 'Cantilevered Gallery',
+    cloister: 'Peristyle Cloister',
+    belvedere: 'Helical Belvedere',
+  };
+
+  return {
+    title: `Parametric Study — ${labelMap[typology]}`,
+    architectNote: `Interpreted "${brief.trim().slice(0, 72)}" in ${MATERIALS[material].name.toLowerCase()} with ${sunHour.toFixed(1)}h solar raking.`,
+    typology,
+    material,
+    sunHour,
+    sunAzimuth: 44 + (b.length % 45),
+    roofCantilever,
+    elevationHeight,
+    louverAngle,
+    louverWave: 0.8,
+    oculusScale: 1.0,
+    interiorLight,
+  };
+}
