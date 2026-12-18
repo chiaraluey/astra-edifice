@@ -842,25 +842,25 @@ export class ArchitectureScene {
 
     if (floorIndex === 0) {
       // ---------- LIVING ROOM (Left Zone — Real Poly Haven GLTF Models!) ----------
-      const lx = -halfW * 0.5;
-      const lz = zCenter + 0.1;
+      const lx = -Math.min(3.1, halfW * 0.44);
+      const lz = zCenter + 0.05;
 
       // Woven area rug
-      this._addBlock(parent, Math.min(5.2, halfW * 0.95), 0.04, Math.min(3.8, d * 0.52), lx, yFloor + 0.1, lz, this.rugMat, false, true);
+      this._addBlock(parent, Math.min(4.8, halfW * 0.9), 0.04, Math.min(3.6, d * 0.56), lx, yFloor + 0.1, lz, this.rugMat, false, true);
 
       // Real sculpted Poly Haven Sofa_01, ArmChair_01, coffee_table_round_01, ceramic_vase_01, potted_plant_01!
-      this._placeModel(parent, 'Sofa_01', lx, yFloor + 0.12, lz - 1.05, 0.92, 0);
-      this._placeModel(parent, 'ArmChair_01', lx - 2.15, yFloor + 0.12, lz + 0.25, 0.88, Math.PI * 0.38);
-      this._placeModel(parent, 'coffee_table_round_01', lx + 0.1, yFloor + 0.12, lz + 0.22, 0.46, 0);
-      this._placeModel(parent, 'ceramic_vase_01', lx + 0.12, yFloor + 0.58, lz + 0.22, 0.34, 0);
-      this._placeModel(parent, 'potted_plant_01', lx + 2.15, yFloor + 0.08, innerBackZ + 0.2, 1.55, 0.4);
+      this._placeModel(parent, 'Sofa_01', lx, yFloor + 0.12, innerBackZ + 0.55, 0.94, 0);
+      this._placeModel(parent, 'ArmChair_01', lx - 1.95, yFloor + 0.12, lz + 0.45, 0.88, Math.PI * 0.35);
+      this._placeModel(parent, 'coffee_table_round_01', lx + 0.15, yFloor + 0.12, lz + 0.35, 0.46, 0);
+      this._placeModel(parent, 'ceramic_vase_01', lx + 0.16, yFloor + 0.58, lz + 0.35, 0.34, 0);
+      this._placeModel(parent, 'potted_plant_01', -0.45, yFloor + 0.08, innerBackZ + 0.15, 1.75, 0.4);
 
       // Framed architectural wall art on Venetian plaster wall
       this._addBlock(parent, 2.2, 1.35, 0.06, lx, yFloor + 2.05, backZ + 0.1, this.walnutMat);
       this._addBlock(parent, 1.98, 1.14, 0.07, lx, yFloor + 2.05, backZ + 0.12, this.artMat, false, false);
 
       // ---------- KITCHEN & DINING (Right Zone — Real Veined Marble + GLTF Barstools!) ----------
-      const kx = halfW * 0.5;
+      const kx = Math.min(3.1, halfW * 0.44);
       // Back walnut cabinetry & real veined Carrara marble countertop
       this._addBlock(parent, Math.min(4.6, halfW * 0.9), 0.9, 0.75, kx, yFloor + 0.53, innerBackZ, this.walnutMat);
       this._addBlock(parent, Math.min(4.7, halfW * 0.92), 0.08, 0.82, kx, yFloor + 1.02, innerBackZ, this.marbleMat);
@@ -1522,13 +1522,13 @@ export class ArchitectureScene {
     this.walkMode = true;
     this.walkFloor = 0;
     this.controls.enabled = false;
-    this.camera.fov = 58;
+    this.camera.fov = 66;
     this.camera.updateProjectionMatrix();
-    // Place camera cleanly inside the open living room & kitchen at eye height
-    const spawnZ = this.spec.typology === 'pavilion' ? -2.1 : 1.6;
-    this.camera.position.set(0, 2.75, spawnZ);
+    // Place camera cleanly inside the open living room & kitchen at eye height (24mm interior lens)
+    const spawnZ = this.spec.typology === 'pavilion' ? -1.4 : 2.1;
+    this.camera.position.set(0, 2.65, spawnZ);
     this.walkYaw = 0;
-    this.walkPitch = -0.05;
+    this.walkPitch = -0.07;
   }
 
   exitWalkMode() {
