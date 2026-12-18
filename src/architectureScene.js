@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Water } from 'three/addons/objects/Water.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
@@ -123,7 +124,14 @@ export class ArchitectureScene {
       concrete: loadPBRPack(this.texLoader, 'concrete', 3.2, 3.2),
       quartzite: loadPBRPack(this.texLoader, 'quartzite', 3.8, 3.8),
       gravel: loadPBRPack(this.texLoader, 'gravel', 34, 34),
+      parquet: loadPBRPack(this.texLoader, 'parquet', 4.5, 3.5),
+      plaster: loadPBRPack(this.texLoader, 'plaster', 3.5, 2.5),
+      marble: loadPBRPack(this.texLoader, 'marble', 2.2, 1.5),
     };
+    this.gltfLoader = new GLTFLoader();
+    this.modelTemplates = {};
+    this.modelSlots = [];
+    this._preloadGLTFModels();
     this.waterNormals = this.texLoader.load('./textures/waternormals.jpg', (tex) => {
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
@@ -343,11 +351,25 @@ export class ArchitectureScene {
       new THREE.MeshStandardMaterial({ color: new THREE.Color(0xf6ead6), roughness: 0.72, clippingPlanes: planes }), // cream bloom
     ];
 
-    // Interior furniture & finish materials
+    // Interior furniture & finish materials (Real Poly Haven 1K PBR!)
     this.oakFloorMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(0xb68f67),
-      roughness: 0.56,
+      color: new THREE.Color(0xe6d6c3),
+      map: this.pbrPacks.parquet.map,
+      normalMap: this.pbrPacks.parquet.normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: this.pbrPacks.parquet.roughnessMap,
+      roughness: 0.62,
       metalness: 0.04,
+      clippingPlanes: planes,
+    });
+    this.plasterMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(0xf4efe6),
+      map: this.pbrPacks.plaster.map,
+      normalMap: this.pbrPacks.plaster.normalMap,
+      normalScale: new THREE.Vector2(0.35, 0.35),
+      roughnessMap: this.pbrPacks.plaster.roughnessMap,
+      roughness: 0.88,
+      metalness: 0.0,
       clippingPlanes: planes,
     });
     this.linenMat = new THREE.MeshStandardMaterial({
@@ -363,9 +385,13 @@ export class ArchitectureScene {
       clippingPlanes: planes,
     });
     this.marbleMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(0xf3f0ea),
-      roughness: 0.22,
-      metalness: 0.05,
+      color: new THREE.Color(0xfaf8f5),
+      map: this.pbrPacks.marble.map,
+      normalMap: this.pbrPacks.marble.normalMap,
+      normalScale: new THREE.Vector2(0.25, 0.25),
+      roughnessMap: this.pbrPacks.marble.roughnessMap,
+      roughness: 0.24,
+      metalness: 0.04,
       clippingPlanes: planes,
     });
     this.rugMat = new THREE.MeshStandardMaterial({
@@ -736,117 +762,146 @@ export class ArchitectureScene {
     return g;
   }
 
+  _preloadGLTFModels() {
+    const ids = [
+      'Sofa_01',
+      'ArmChair_01',
+      'coffee_table_round_01',
+      'bar_chair_round_01',
+      'potted_plant_01',
+      'potted_plant_02',
+      'ceramic_vase_01',
+    ];
+    for (const id of ids) {
+      this.gltfLoader.load(`./models/${id}/${id}.gltf`, (gltf) => {
+        const root = gltf.scene;
+        // Normalize bottom to y=0 and center x/z, preserve exact aspect ratio
+        const box = new THREE.Box3().setFromObject(root);
+        const size = new THREE.Vector3();
+        const center = new THREE.Vector3();
+        box.getSize(size);
+        box.getCenter(center);
+        const wrapper = new THREE.Group();
+        root.position.set(-center.x, -box.min.y, -center.z);
+        root.traverse((o) => {
+          if (o.isMesh) {
+            o.castShadow = true;
+            o.receiveShadow = true;
+            if (o.material) {
+              o.material.clippingPlanes = [this.clipPlane];
+            }
+          }
+        });
+        wrapper.add(root);
+        this.modelTemplates[id] = { scene: wrapper, height: Math.max(0.01, size.y) };
+        // Populate any already-mounted slots waiting for this model
+        for (const slot of this.modelSlots) {
+          if (slot.id === id && !slot.filled && slot.anchor.parent) {
+            this._fillModelSlot(slot);
+          }
+        }
+      });
+    }
+  }
+
+  _fillModelSlot(slot) {
+    const tpl = this.modelTemplates[slot.id];
+    if (!tpl) return;
+    const clone = tpl.scene.clone(true);
+    const scale = slot.targetHeight / tpl.height;
+    clone.scale.setScalar(scale);
+    slot.anchor.add(clone);
+    slot.filled = true;
+  }
+
+  _placeModel(parent, id, x, y, z, targetHeight, rotY = 0) {
+    const anchor = new THREE.Group();
+    anchor.position.set(x, y, z);
+    anchor.rotation.y = rotY;
+    parent.add(anchor);
+    const slot = { id, anchor, targetHeight, filled: false };
+    this.modelSlots.push(slot);
+    if (this.modelTemplates[id]) {
+      this._fillModelSlot(slot);
+    }
+    return anchor;
+  }
+
   // ==================== WALKABLE FURNISHED INTERIOR BUILDER ====================
-  _buildFurnishedInterior(parent, w, d, yFloor, zCenter, floorIndex = 0) {
-    // Warm oak wood floor plank surface
-    this._addBlock(parent, w - 0.8, 0.08, d - 0.8, 0, yFloor + 0.04, zCenter, this.oakFloorMat, false, true);
+  _buildFurnishedInterior(parent, w, d, yFloor, zCenter, floorIndex = 0, floorH = 3.5) {
+    // Real Herringbone Oak Parquet flooring + bright Venetian Clay Plaster interior walls & ceiling!
+    this._addBlock(parent, w - 0.6, 0.08, d - 0.6, 0, yFloor + 0.04, zCenter, this.oakFloorMat, false, true);
+    this._addBlock(parent, w - 0.8, 0.08, d - 0.8, 0, yFloor + floorH - 0.14, zCenter, this.plasterMat, false, true);
+    // Crisp Venetian plaster back wall & side inner linings + oak baseboard trim
+    const backZ = zCenter - d * 0.5 + 0.34;
+    this._addBlock(parent, w - 0.9, floorH - 0.25, 0.12, 0, yFloor + floorH * 0.5, backZ, this.plasterMat, false, true);
+    this._addBlock(parent, w - 0.9, 0.14, 0.16, 0, yFloor + 0.12, backZ + 0.04, this.oakFloorMat, false, true);
 
     const halfW = (w - 1.6) * 0.5;
-    const backZ = zCenter - d * 0.5 + 0.9;
+    const innerBackZ = zCenter - d * 0.5 + 0.95;
 
     if (floorIndex === 0) {
-      // ---------- LIVING ROOM (Left Zone) ----------
+      // ---------- LIVING ROOM (Left Zone — Real Poly Haven GLTF Models!) ----------
       const lx = -halfW * 0.5;
       const lz = zCenter + 0.1;
 
       // Woven area rug
       this._addBlock(parent, Math.min(5.2, halfW * 0.95), 0.04, Math.min(3.8, d * 0.52), lx, yFloor + 0.1, lz, this.rugMat, false, true);
 
-      // L-shaped linen sofa facing the front windows
-      this._addBlock(parent, 3.4, 0.44, 1.05, lx, yFloor + 0.34, lz - 1.15, this.linenMat);
-      this._addBlock(parent, 3.4, 0.48, 0.24, lx, yFloor + 0.72, lz - 1.56, this.linenMat);
-      this._addBlock(parent, 0.24, 0.42, 1.05, lx - 1.58, yFloor + 0.58, lz - 1.15, this.linenMat);
-      this._addBlock(parent, 0.24, 0.42, 1.05, lx + 1.58, yFloor + 0.58, lz - 1.15, this.linenMat);
-      // Chaise lounge wing
-      this._addBlock(parent, 1.05, 0.44, 1.85, lx - 1.18, yFloor + 0.34, lz + 0.2, this.linenMat);
-      // Accent throw pillows
-      this._addBlock(parent, 0.42, 0.36, 0.16, lx - 1.1, yFloor + 0.74, lz - 1.32, this.terracottaMat);
-      this._addBlock(parent, 0.42, 0.36, 0.16, lx + 1.05, yFloor + 0.74, lz - 1.32, this.terracottaMat);
+      // Real sculpted Poly Haven Sofa_01, ArmChair_01, coffee_table_round_01, ceramic_vase_01, potted_plant_01!
+      this._placeModel(parent, 'Sofa_01', lx, yFloor + 0.12, lz - 1.05, 0.92, 0);
+      this._placeModel(parent, 'ArmChair_01', lx - 2.15, yFloor + 0.12, lz + 0.25, 0.88, Math.PI * 0.38);
+      this._placeModel(parent, 'coffee_table_round_01', lx + 0.1, yFloor + 0.12, lz + 0.22, 0.46, 0);
+      this._placeModel(parent, 'ceramic_vase_01', lx + 0.12, yFloor + 0.58, lz + 0.22, 0.34, 0);
+      this._placeModel(parent, 'potted_plant_01', lx + 2.15, yFloor + 0.08, innerBackZ + 0.2, 1.55, 0.4);
 
-      // Low walnut coffee table + ceramic vessel
-      this._addBlock(parent, 1.75, 0.08, 0.95, lx + 0.25, yFloor + 0.44, lz + 0.15, this.walnutMat);
-      this._addBlock(parent, 0.08, 0.36, 0.08, lx - 0.5, yFloor + 0.22, lz - 0.22, this.ironMat);
-      this._addBlock(parent, 0.08, 0.36, 0.08, lx + 1.0, yFloor + 0.22, lz - 0.22, this.ironMat);
-      this._addBlock(parent, 0.08, 0.36, 0.08, lx - 0.5, yFloor + 0.22, lz + 0.52, this.ironMat);
-      this._addBlock(parent, 0.08, 0.36, 0.08, lx + 1.0, yFloor + 0.22, lz + 0.52, this.ironMat);
-      const vase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.28, 14), this.terracottaMat);
-      vase.position.set(lx + 0.3, yFloor + 0.62, lz + 0.12);
-      parent.add(vase);
+      // Framed architectural wall art on Venetian plaster wall
+      this._addBlock(parent, 2.2, 1.35, 0.06, lx, yFloor + 2.05, backZ + 0.1, this.walnutMat);
+      this._addBlock(parent, 1.98, 1.14, 0.07, lx, yFloor + 2.05, backZ + 0.12, this.artMat, false, false);
 
-      // Sculptural brass floor lamp with warm glowing shade
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.85, 10), this.accentMetalMat);
-      pole.position.set(lx + 2.05, yFloor + 1.0, lz - 1.25);
-      parent.add(pole);
-      const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 0.36, 16), this.warmInteriorMat);
-      shade.position.set(lx + 2.05, yFloor + 1.92, lz - 1.25);
-      parent.add(shade);
-
-      // Framed painting on the back wall
-      this._addBlock(parent, 2.2, 1.35, 0.06, lx, yFloor + 2.15, backZ - 0.52, this.walnutMat);
-      this._addBlock(parent, 1.98, 1.14, 0.07, lx, yFloor + 2.15, backZ - 0.5, this.artMat, false, false);
-
-      // ---------- KITCHEN & DINING (Right Zone) ----------
+      // ---------- KITCHEN & DINING (Right Zone — Real Veined Marble + GLTF Barstools!) ----------
       const kx = halfW * 0.5;
-      // Back walnut cabinetry & honed marble countertop
-      this._addBlock(parent, Math.min(4.6, halfW * 0.9), 0.9, 0.75, kx, yFloor + 0.53, backZ, this.walnutMat);
-      this._addBlock(parent, Math.min(4.7, halfW * 0.92), 0.08, 0.82, kx, yFloor + 1.02, backZ, this.marbleMat);
-      // Matte-black faucet + sink recess
-      this._addBlock(parent, 0.78, 0.04, 0.48, kx, yFloor + 1.06, backZ, this.ironMat);
-      this._addBlock(parent, 0.04, 0.36, 0.04, kx, yFloor + 1.24, backZ - 0.24, this.ironMat);
-      this._addBlock(parent, 0.04, 0.04, 0.22, kx, yFloor + 1.4, backZ - 0.14, this.ironMat);
-      // Floating oak upper kitchen shelves
-      this._addBlock(parent, Math.min(3.8, halfW * 0.76), 0.07, 0.34, kx, yFloor + 1.88, backZ - 0.18, this.oakFloorMat);
-      this._addBlock(parent, Math.min(3.8, halfW * 0.76), 0.07, 0.34, kx, yFloor + 2.38, backZ - 0.18, this.oakFloorMat);
+      // Back walnut cabinetry & real veined Carrara marble countertop
+      this._addBlock(parent, Math.min(4.6, halfW * 0.9), 0.9, 0.75, kx, yFloor + 0.53, innerBackZ, this.walnutMat);
+      this._addBlock(parent, Math.min(4.7, halfW * 0.92), 0.08, 0.82, kx, yFloor + 1.02, innerBackZ, this.marbleMat);
+      this._addBlock(parent, 0.78, 0.04, 0.48, kx, yFloor + 1.06, innerBackZ, this.ironMat);
+      this._addBlock(parent, 0.04, 0.36, 0.04, kx, yFloor + 1.24, innerBackZ - 0.24, this.ironMat);
+      this._addBlock(parent, 0.04, 0.04, 0.22, kx, yFloor + 1.4, innerBackZ - 0.14, this.ironMat);
+      this._addBlock(parent, Math.min(3.8, halfW * 0.76), 0.07, 0.34, kx, yFloor + 1.88, innerBackZ - 0.18, this.oakFloorMat);
+      this._addBlock(parent, Math.min(3.8, halfW * 0.76), 0.07, 0.34, kx, yFloor + 2.38, innerBackZ - 0.18, this.oakFloorMat);
 
-      // Honed marble kitchen island + 3 barstools
-      const iz = backZ + 1.95;
+      // Veined Carrara marble kitchen island + 3 real Poly Haven GLTF barstools!
+      const iz = innerBackZ + 1.95;
       this._addBlock(parent, Math.min(3.6, halfW * 0.72), 0.92, 1.08, kx, yFloor + 0.54, iz, this.walnutMat);
-      this._addBlock(parent, Math.min(3.8, halfW * 0.76), 0.1, 1.22, kx, yFloor + 1.05, iz, this.marbleMat);
+      this._addBlock(parent, Math.min(3.8, halfW * 0.76), 0.1, 1.24, kx, yFloor + 1.05, iz, this.marbleMat);
       for (let s = -1; s <= 1; s++) {
-        const sx = kx + s * 1.02;
-        const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 0.07, 14), this.oakFloorMat);
-        stool.position.set(sx, yFloor + 0.72, iz + 0.86);
-        parent.add(stool);
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.68, 8), this.ironMat);
-        leg.position.set(sx, yFloor + 0.36, iz + 0.86);
-        parent.add(leg);
-        // Glowing brass pendant light hanging over the island
-        const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.1, 6), this.ironMat);
-        cord.position.set(sx, yFloor + 2.95, iz);
+        const sx = kx + s * 1.05;
+        this._placeModel(parent, 'bar_chair_round_01', sx, yFloor + 0.08, iz + 0.88, 0.76, 0);
+        const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.05, 6), this.ironMat);
+        cord.position.set(sx, yFloor + 2.88, iz);
         parent.add(cord);
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), this.warmInteriorMat);
-        bulb.position.set(sx, yFloor + 2.38, iz);
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 12), this.warmInteriorMat);
+        bulb.position.set(sx, yFloor + 2.34, iz);
         parent.add(bulb);
       }
+      this._placeModel(parent, 'potted_plant_02', kx + halfW * 0.44, yFloor + 0.08, iz - 0.5, 1.25, 1.2);
 
-      // Warm interior point light illuminating living room & kitchen
-      const roomLight = new THREE.PointLight(0xffdfb8, 12, 20, 1.6);
-      roomLight.position.set(0, yFloor + 2.9, zCenter);
+      // Warm architectural interior fill lights (balanced so ceiling plaster & furniture read cleanly)
+      const roomLight = new THREE.PointLight(0xfff1dc, 18, 22, 1.4);
+      roomLight.position.set(0, yFloor + 2.75, zCenter + 0.4);
       parent.add(roomLight);
     } else {
       // ---------- UPPER FLOOR: BEDROOM & LOUNGE ----------
       const bx = -halfW * 0.42;
-      // Platform oak bed + linen mattress + headboard + pillows
-      this._addBlock(parent, 2.35, 0.34, 2.5, bx, yFloor + 0.24, backZ + 1.05, this.walnutMat);
-      this._addBlock(parent, 2.15, 0.28, 2.3, bx, yFloor + 0.54, backZ + 1.05, this.linenMat);
-      this._addBlock(parent, 2.5, 1.15, 0.16, bx, yFloor + 0.85, backZ - 0.15, this.walnutMat);
-      this._addBlock(parent, 0.72, 0.2, 0.42, bx - 0.52, yFloor + 0.78, backZ + 0.25, this.terracottaMat);
-      this._addBlock(parent, 0.72, 0.2, 0.42, bx + 0.52, yFloor + 0.78, backZ + 0.25, this.terracottaMat);
-      // Bedside tables + lamps
-      for (const side of [-1, 1]) {
-        this._addBlock(parent, 0.55, 0.48, 0.52, bx + side * 1.62, yFloor + 0.32, backZ + 0.25, this.walnutMat);
-        const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.28, 12), this.warmInteriorMat);
-        lamp.position.set(bx + side * 1.62, yFloor + 0.72, backZ + 0.25);
-        parent.add(lamp);
-      }
-
-      // Writing desk & bookshelf on the right side
-      const dx = halfW * 0.48;
-      this._addBlock(parent, 2.2, 0.08, 0.9, dx, yFloor + 0.78, backZ + 0.45, this.oakFloorMat);
-      this._addBlock(parent, 0.08, 0.74, 0.8, dx - 0.95, yFloor + 0.39, backZ + 0.45, this.ironMat);
-      this._addBlock(parent, 0.08, 0.74, 0.8, dx + 0.95, yFloor + 0.39, backZ + 0.45, this.ironMat);
-      const upLight = new THREE.PointLight(0xffdfb8, 10, 18, 1.6);
-      upLight.position.set(0, yFloor + 2.7, zCenter);
+      this._addBlock(parent, 2.35, 0.34, 2.5, bx, yFloor + 0.24, innerBackZ + 1.05, this.walnutMat);
+      this._addBlock(parent, 2.15, 0.28, 2.3, bx, yFloor + 0.54, innerBackZ + 1.05, this.linenMat);
+      this._addBlock(parent, 2.5, 1.15, 0.16, bx, yFloor + 0.85, innerBackZ - 0.15, this.walnutMat);
+      this._addBlock(parent, 0.72, 0.2, 0.42, bx - 0.52, yFloor + 0.78, innerBackZ + 0.25, this.terracottaMat);
+      this._addBlock(parent, 0.72, 0.2, 0.42, bx + 0.52, yFloor + 0.78, innerBackZ + 0.25, this.terracottaMat);
+      this._placeModel(parent, 'ArmChair_01', halfW * 0.42, yFloor + 0.08, innerBackZ + 1.1, 0.86, -0.5);
+      this._placeModel(parent, 'potted_plant_01', halfW * 0.78, yFloor + 0.08, innerBackZ + 0.4, 1.4, 0.3);
+      const upLight = new THREE.PointLight(0xfff1dc, 15, 20, 1.4);
+      upLight.position.set(0, yFloor + 2.65, zCenter);
       parent.add(upLight);
     }
   }
@@ -965,7 +1020,7 @@ export class ArchitectureScene {
         this._addBlock(fl, wingW - 0.4, floorH - 0.85, 0.06, 1.5 + wingW * 0.5, y0 + floorH * 0.5, houseZ + d * 0.5 - 0.18, this.glassMat, false, false);
 
         // Furnish the real hollow interior on EVERY floor (Living Room + Kitchen on ground, Bedroom upstairs)!
-        this._buildFurnishedInterior(fl, w, d, y0, houseZ, s);
+        this._buildFurnishedInterior(fl, w, d, y0, houseZ, s, floorH);
 
         // Mullions & window bays across front facade (skip center doorway pillar)
         const bays = Math.max(3, Math.round(w / 3.2));
@@ -1470,7 +1525,8 @@ export class ArchitectureScene {
     this.camera.fov = 58;
     this.camera.updateProjectionMatrix();
     // Place camera cleanly inside the open living room & kitchen at eye height
-    this.camera.position.set(0, 2.85, 1.6);
+    const spawnZ = this.spec.typology === 'pavilion' ? -2.1 : 1.6;
+    this.camera.position.set(0, 2.75, spawnZ);
     this.walkYaw = 0;
     this.walkPitch = -0.05;
   }
