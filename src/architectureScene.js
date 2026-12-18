@@ -1511,6 +1511,9 @@ export class ArchitectureScene {
     if (partialSpec.typology === 'custom' && partialSpec.blueprint) {
       this.buildCustomStructure(partialSpec.blueprint);
     }
+    if ((typologyChanged || partialSpec.typology === 'custom') && !this.walkMode && this.cameraMode === 'orbit') {
+      this.setCameraMode('orbit');
+    }
     if (immediate) {
       this.spec = { ...this.targetSpec };
       this._syncColors(1.0);
@@ -1598,10 +1601,10 @@ export class ArchitectureScene {
       this.camera.position.set(30, 23, 30);
       this.controls.target.set(0, 4.0, 0);
     } else if (mode === 'orbit') {
-      const stories = this.spec.blueprint?.stories || (this.spec.typology === 'belvedere' ? 8 : 1);
+      const stories = this.targetSpec.blueprint?.stories || (this.targetSpec.typology === 'belvedere' ? 8 : 1);
       const tall = stories >= 3;
-      this.camera.position.set(tall ? 27 : 22, tall ? 8.2 : 5.2, tall ? 37 : 29);
-      this.controls.target.set(0, tall ? 6.4 : 3.6, -1.2);
+      this.camera.position.set(tall ? 29 : 22, tall ? 8.8 : 5.2, tall ? 40 : 29);
+      this.controls.target.set(0, tall ? 6.6 : 3.6, -1.2);
     }
     this.controls.update();
   }
