@@ -634,8 +634,8 @@ export class ArchitectureScene {
     curb.position.y = 1.05;
     baseLayer.add(curb);
     // Warm structural core spine
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.8, 22, 24), this.warmInteriorMat);
-    core.position.y = 12;
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.5, 14.6, 24), this.warmInteriorMat);
+    core.position.y = 8.2;
     core.castShadow = true;
     baseLayer.add(core);
     g.add(this._registerLayer(baseLayer, 0, 'belvedere'));
@@ -645,28 +645,28 @@ export class ArchitectureScene {
     const floorCount = 14;
     for (let i = 0; i < floorCount; i++) {
       const floorGroup = new THREE.Group();
-      const baseY = 1.9 + i * 1.48;
+      const baseY = 1.65 + i * 0.96;
       floorGroup.position.y = baseY;
 
       const taper = 1 - (i / floorCount) * 0.24;
-      const w = 13.5 * taper;
-      const d = 8.8 * taper;
+      const w = 12.8 * taper;
+      const d = 8.2 * taper;
 
       // Floor slab
-      this._addBox(floorGroup, w, 0.34, d, 0, 0, 0, this.primaryStoneMat);
+      this._addBox(floorGroup, w, 0.26, d, 0, 0, 0, this.primaryStoneMat);
       // Recessed glazing
-      this._addBox(floorGroup, w * 0.84, 1.12, d * 0.84, 0, 0.72, 0, this.glassMat, false, false);
+      this._addBox(floorGroup, w * 0.84, 0.72, d * 0.84, 0, 0.48, 0, this.glassMat, false, false);
       // Corner structural piers
       const px = w * 0.42;
       const pz = d * 0.42;
-      this._addBox(floorGroup, 0.38, 1.16, 0.38, px, 0.72, pz, this.secondaryStoneMat);
-      this._addBox(floorGroup, 0.38, 1.16, 0.38, -px, 0.72, pz, this.secondaryStoneMat);
-      this._addBox(floorGroup, 0.38, 1.16, 0.38, px, 0.72, -pz, this.secondaryStoneMat);
-      this._addBox(floorGroup, 0.38, 1.16, 0.38, -px, 0.72, -pz, this.secondaryStoneMat);
+      this._addBox(floorGroup, 0.34, 0.76, 0.34, px, 0.48, pz, this.secondaryStoneMat);
+      this._addBox(floorGroup, 0.34, 0.76, 0.34, -px, 0.48, pz, this.secondaryStoneMat);
+      this._addBox(floorGroup, 0.34, 0.76, 0.34, px, 0.48, -pz, this.secondaryStoneMat);
+      this._addBox(floorGroup, 0.34, 0.76, 0.34, -px, 0.48, -pz, this.secondaryStoneMat);
 
       // Bronze brise-soleil edge fins on each floor
       for (let f = -2; f <= 2; f++) {
-        this._addBox(floorGroup, 0.09, 1.12, 0.42, (f / 2.5) * px, 0.72, pz + 0.12, this.accentMetalMat);
+        this._addBox(floorGroup, 0.08, 0.72, 0.36, (f / 2.5) * px, 0.48, pz + 0.1, this.accentMetalMat);
       }
 
       // Dramatic cantilevered viewing balcony on levels 4, 8, 12
