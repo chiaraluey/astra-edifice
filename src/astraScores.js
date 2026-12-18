@@ -240,7 +240,9 @@ export function interpretBriefLocally(brief) {
   else if (/dusk|twilight|evening|night|dark/.test(b)) sunHour = 18.2;
 
   let form = 'pavilion';
-  if (/amphitheater|theater|arena|stadium|colosseum|bowl|rings/.test(b)) form = 'amphitheater';
+  if (/castle|fortress|citadel|palace|medieval|keep/.test(b)) form = 'castle';
+  else if (/house|home|villa|cottage|cabin|mansion|bungalow|residence|chalet|farmhouse|estate|manor/.test(b)) form = 'house';
+  else if (/amphitheater|theater|arena|stadium|colosseum|bowl|rings/.test(b)) form = 'amphitheater';
   else if (/ziggurat|pyramid|stepped|terrace|aztec|mayan|babel/.test(b)) form = 'ziggurat';
   else if (/tower|skyscraper|spiral|helix|tall|belvedere|lighthouse|obelisk/.test(b)) form = 'tower';
   else if (/rotunda|dome|pantheon|observatory|greenhouse|round|circular|sphere/.test(b)) form = 'rotunda';
@@ -248,19 +250,21 @@ export function interpretBriefLocally(brief) {
   else if (/bridge|viaduct|aqueduct|skywalk|overpass|crossing/.test(b)) form = 'bridge';
   else if (/courtyard|cloister|plaza|atrium|garden|patio|bathhouse/.test(b)) form = 'courtyard';
 
-  let roofStyle = 'flat';
-  if (/dome|pantheon|observatory|greenhouse|cupola|rotunda/.test(b)) roofStyle = 'dome';
+  let roofStyle = form === 'house' ? 'gable' : 'flat';
+  if (/flat roof|modern house|modern villa|minimalist/.test(b)) roofStyle = 'flat';
+  else if (/dome|pantheon|observatory|greenhouse|cupola|rotunda/.test(b)) roofStyle = 'dome';
   else if (/vault|barrel|tunnel|arch roof|curved roof|shell|hangar/.test(b)) roofStyle = 'vault';
-  else if (/gable|pitched|a-frame|chapel|house|cabin|tea house|pagoda|barn|triangle/.test(b)) roofStyle = 'gable';
+  else if (/gable|pitched|a-frame|chapel|house|home|cabin|cottage|chalet|tea house|pagoda|barn|triangle/.test(b)) roofStyle = 'gable';
   else if (/ring|oculus|donut|circular roof|halo/.test(b)) roofStyle = 'ring';
   else if (/stepped|ziggurat|pyramid|tiered/.test(b)) roofStyle = 'stepped';
 
-  let waterStyle = 'pool';
+  let waterStyle = form === 'house' || form === 'castle' ? 'none' : 'pool';
   if (/no water|dry|desert|mountain|cliff/.test(b)) waterStyle = 'none';
   else if (/moat|island|surrounded|lake|floating|bridge|lagoon/.test(b)) waterStyle = 'moat';
   else if (/round pool|circular|rotunda|amphitheater|tower|fountain/.test(b)) waterStyle = 'circular';
+  else if (/pool|water|pond|reflecting|swimming/.test(b)) waterStyle = 'pool';
 
-  let stories = 1;
+  let stories = form === 'house' && /mansion|villa|estate|manor|two|double|big|large/.test(b) ? 2 : 1;
   const numMatch = b.match(/(\d+)\s*(story|stories|floor|floors|level|levels|tier|tiers)/);
   if (numMatch) {
     stories = Math.max(1, Math.min(14, parseInt(numMatch[1], 10)));
@@ -269,7 +273,7 @@ export function interpretBriefLocally(brief) {
   } else if (form === 'ziggurat') {
     stories = 5 + Math.floor(rand(3) * 3);
   } else if (/multi|stacked|two|double|gallery|museum|library/.test(b)) {
-    stories = 3;
+    stories = 2;
   }
 
   const twistDeg = /twist|spiral|helix|rotate|swirl/.test(b) ? 10 + Math.floor(rand(4) * 8) : 0;
@@ -280,12 +284,19 @@ export function interpretBriefLocally(brief) {
       ? 8
       : 6;
 
-  const width = /wide|long|grand|monumental|hall|bridge/.test(b)
-    ? 24
-    : /small|tiny|intimate|tea|cabin/.test(b)
-      ? 13
-      : 18 + Math.round(rand(1) * 4);
-  const depth = /deep|square|courtyard|rotunda|dome/.test(b) ? 16 : 11 + Math.round(rand(5) * 4);
+  const width = /wide|long|grand|monumental|hall|bridge|mansion|estate|castle/.test(b)
+    ? 22
+    : /small|tiny|intimate|tea|cabin|cottage/.test(b)
+      ? 12
+      : 16 + Math.round(rand(1) * 4);
+  const depth = /deep|square|courtyard|rotunda|dome|castle/.test(b) ? 15 : 11 + Math.round(rand(5) * 3);
+
+  const hasGates = /gate|gates|fence|fenced|walled|perimeter|driveway|iron gate|entrance gate|portcullis|estate|manor|castle/.test(b);
+  const hasChimney = /chimney|fireplace|hearth/.test(b) || (form === 'house' && !/modern|minimalist/.test(b));
+  const hasBalcony = /balcony|balconies|terrace|veranda|porch|deck/.test(b) || (form === 'house' && stories >= 2);
+  const hasTrees = /tree|trees|garden|cypress|forest|park|plants|greenery|hedge|hedges|yard|lawn|villa|estate/.test(b) || (form === 'house' && hasGates);
+  const hasFountain = /fountain/.test(b);
+  const hasTurrets = form === 'castle' || /turret|turrets|battlement|fortress/.test(b);
 
   const blueprint = {
     form,
@@ -296,6 +307,12 @@ export function interpretBriefLocally(brief) {
     depth,
     columnCount,
     twistDeg,
+    hasGates,
+    hasChimney,
+    hasBalcony,
+    hasTrees,
+    hasFountain,
+    hasTurrets,
     hasArches: /arch|arches|arcade|aqueduct|roman|cathedral|cloister|bridge/.test(b),
     hasSpire: /spire|bell|steeple|minaret|needle|lighthouse|obelisk|chapel/.test(b),
     hasStairs: /stair|steps|grand|entrance|temple|ziggurat|amphitheater|terrace/.test(b),
@@ -305,13 +322,27 @@ export function interpretBriefLocally(brief) {
     hasGlassAtrium: /glass|atrium|greenhouse|transparent|crystal|light|conservatory|modern|tower/.test(b),
   };
 
+  const builtTags = [
+    form.charAt(0).toUpperCase() + form.slice(1),
+    roofStyle !== 'flat' ? `${roofStyle} roof` : null,
+    hasGates ? 'stone wall & bronze gates' : null,
+    hasTurrets ? 'corner turrets' : null,
+    hasBalcony ? 'balcony' : null,
+    hasChimney ? 'chimney' : null,
+    hasFountain ? 'fountain' : null,
+    hasTrees ? 'cypress garden' : null,
+    blueprint.hasArches ? 'arches' : null,
+    blueprint.hasSpire ? 'spire' : null,
+    waterStyle !== 'none' ? `${waterStyle} water` : null,
+  ].filter(Boolean);
+
   const cleanTitle = raw
     ? raw.slice(0, 52).replace(/^\w/, (c) => c.toUpperCase())
     : 'Custom Architectural Study';
 
   return {
     title: cleanTitle,
-    architectNote: `Generated ${form} in ${MATERIALS[material].name.toLowerCase()}.`,
+    architectNote: builtTags.join(' · '),
     typology: 'custom',
     blueprint,
     material,
@@ -322,6 +353,6 @@ export function interpretBriefLocally(brief) {
     louverAngle: /closed|shaded/.test(b) ? 60 : /open|airy/.test(b) ? 12 : 26,
     louverWave: 0.75,
     oculusScale: /oculus|skylight|dome|pantheon/.test(b) ? 1.25 : 1.0,
-    interiorLight: material === 'quartzite' || sunHour > 16.8 ? 0.92 : 0.58,
+    interiorLight: material === 'quartzite' || sunHour > 16.8 ? 0.92 : 0.62,
   };
 }

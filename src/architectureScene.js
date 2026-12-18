@@ -303,6 +303,22 @@ export class ArchitectureScene {
       clipShadows: true,
     });
 
+    this.foliageMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(0x3f543d),
+      roughness: 0.88,
+      metalness: 0.0,
+      clippingPlanes: planes,
+      clipShadows: true,
+    });
+
+    this.ironMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(0x262422),
+      roughness: 0.34,
+      metalness: 0.86,
+      clippingPlanes: planes,
+      clipShadows: true,
+    });
+
     this.waterMeshes = [];
   }
 
@@ -722,7 +738,108 @@ export class ArchitectureScene {
     // Primary Architectural Massing by Form
     let topY = 5.6;
 
-    if (bp.form === 'amphitheater') {
+    if (bp.form === 'house' || bp.form === 'castle') {
+      const floorH = bp.form === 'castle' ? 5.2 : 3.8;
+      const numFloors = Math.min(3, Math.max(1, stories));
+      const hw = W * 0.78;
+      const hd = D * 0.64;
+      const houseZ = -2.2;
+
+      for (let s = 0; s < numFloors; s++) {
+        const fl = new THREE.Group();
+        const y0 = 1.1 + s * floorH;
+        const w = hw * (s === 0 ? 1 : 0.94);
+        const d = hd * (s === 0 ? 1 : 0.92);
+
+        // Solid architectural walls (back, left, right, front spandrel/lintels)
+        this._addBlock(fl, w, floorH, 0.48, 0, y0 + floorH * 0.5, houseZ - d * 0.5, this.primaryStoneMat);
+        this._addBlock(fl, 0.48, floorH, d, -w * 0.5, y0 + floorH * 0.5, houseZ, this.primaryStoneMat);
+        this._addBlock(fl, 0.48, floorH, d, w * 0.5, y0 + floorH * 0.5, houseZ, this.primaryStoneMat);
+        // Front wall with framed windows & central timber door
+        this._addBlock(fl, w, 0.78, 0.48, 0, y0 + floorH - 0.39, houseZ + d * 0.5, this.primaryStoneMat);
+        this._addBlock(fl, w, 0.72, 0.48, 0, y0 + 0.36, houseZ + d * 0.5, this.primaryStoneMat);
+        // Warm recessed interior room backing
+        this._addBlock(fl, w - 1.0, floorH - 0.5, 0.14, 0, y0 + floorH * 0.5, houseZ + d * 0.5 - 1.4, this.warmInteriorMat, false, false);
+        // Glazing behind front facade
+        this._addBlock(fl, w - 0.8, floorH - 0.9, 0.06, 0, y0 + floorH * 0.5, houseZ + d * 0.5 - 0.18, this.glassMat, false, false);
+
+        // Mullions & window bays across front facade
+        const bays = Math.max(3, Math.round(w / 3.2));
+        for (let b = 0; b <= bays; b++) {
+          const bx = -w * 0.5 + (b / bays) * w;
+          this._addBlock(fl, 0.56, floorH, 0.52, bx, y0 + floorH * 0.5, houseZ + d * 0.5, this.primaryStoneMat);
+          if (b < bays) {
+            const cx = bx + w / (bays * 2);
+            // Bronze window frame + cross mullion
+            this._addBlock(fl, w / bays - 0.6, 0.08, 0.16, cx, y0 + floorH * 0.52, houseZ + d * 0.5 - 0.06, this.ironMat);
+            this._addBlock(fl, 0.07, floorH - 1.4, 0.16, cx, y0 + floorH * 0.52, houseZ + d * 0.5 - 0.06, this.ironMat);
+          }
+        }
+
+        // Ground-floor front entry door + portico canopy + stone steps
+        if (s === 0) {
+          this._addBlock(fl, 2.2, 2.9, 0.24, 0, y0 + 1.48, houseZ + d * 0.5 + 0.05, this.woodMat);
+          this._addBlock(fl, 2.5, 0.16, 0.42, 0, y0 + 3.02, houseZ + d * 0.5 + 0.12, this.ironMat);
+          // Portico canopy over front door
+          this._addBlock(fl, 4.2, 0.26, 2.2, 0, y0 + 3.45, houseZ + d * 0.5 + 1.1, this.primaryStoneMat);
+          this._addBlock(fl, 0.24, 3.4, 0.24, -1.75, y0 + 1.7, houseZ + d * 0.5 + 1.9, this.primaryStoneMat);
+          this._addBlock(fl, 0.24, 3.4, 0.24, 1.75, y0 + 1.7, houseZ + d * 0.5 + 1.9, this.primaryStoneMat);
+          // Stone entry walkway leading from front door out to the gates
+          this._addBlock(fl, 3.4, 0.14, D * 0.72, 0, 1.12, houseZ + d * 0.5 + D * 0.36, this.secondaryStoneMat);
+        }
+
+        // Upper-floor cantilevered balcony with wrought-iron railings
+        if (bp.hasBalcony && s > 0) {
+          this._addBlock(fl, w * 0.72, 0.24, 2.2, 0, y0 + 0.12, houseZ + d * 0.5 + 1.1, this.primaryStoneMat);
+          this._addBlock(fl, w * 0.72, 0.08, 0.08, 0, y0 + 1.12, houseZ + d * 0.5 + 2.12, this.ironMat);
+          const railPosts = 10;
+          for (let r = 0; r <= railPosts; r++) {
+            const rx = -w * 0.36 + (r / railPosts) * (w * 0.72);
+            this._addBlock(fl, 0.05, 0.96, 0.05, rx, y0 + 0.64, houseZ + d * 0.5 + 2.12, this.ironMat);
+          }
+        }
+
+        // Floor slab
+        if (s > 0) {
+          this._addBlock(fl, w + 0.8, 0.36, d + 0.8, 0, y0, houseZ, this.primaryStoneMat);
+        }
+        g.add(this._registerLayer(fl, 1.0 + s * 0.9, 'custom'));
+      }
+
+      // Corner castle turrets & battlements
+      if (bp.hasTurrets) {
+        const turretG = new THREE.Group();
+        const th = numFloors * floorH + 3.2;
+        const corners = [
+          [-hw * 0.54, houseZ + hd * 0.52],
+          [hw * 0.54, houseZ + hd * 0.52],
+          [-hw * 0.54, houseZ - hd * 0.52],
+          [hw * 0.54, houseZ - hd * 0.52],
+        ];
+        for (const [tx, tz] of corners) {
+          const cyl = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.7, th, 20), this.secondaryStoneMat);
+          cyl.position.set(tx, 1.1 + th * 0.5, tz);
+          cyl.castShadow = true;
+          turretG.add(cyl);
+          const cap = new THREE.Mesh(new THREE.ConeGeometry(1.85, 2.8, 20), this.ironMat);
+          cap.position.set(tx, 1.1 + th + 1.4, tz);
+          cap.castShadow = true;
+          turretG.add(cap);
+        }
+        g.add(this._registerLayer(turretG, 1.8, 'custom'));
+      }
+
+      // Chimney
+      if (bp.hasChimney) {
+        const ch = new THREE.Group();
+        const chH = numFloors * floorH + 4.4;
+        this._addBlock(ch, 1.25, chH, 1.25, hw * 0.34, 1.1 + chH * 0.5, houseZ - hd * 0.22, this.secondaryStoneMat);
+        this._addBlock(ch, 1.5, 0.24, 1.5, hw * 0.34, 1.1 + chH + 0.12, houseZ - hd * 0.22, this.primaryStoneMat);
+        g.add(this._registerLayer(ch, 2.1, 'custom'));
+      }
+
+      topY = 1.1 + numFloors * floorH;
+    } else if (bp.form === 'amphitheater') {
       const tiers = Math.max(4, Math.min(8, stories + 3));
       for (let t = 0; t < tiers; t++) {
         const ringGroup = new THREE.Group();
@@ -904,16 +1021,19 @@ export class ArchitectureScene {
       vault.receiveShadow = true;
       roof.add(vault);
     } else if (bp.roofStyle === 'gable') {
+      const rW = bp.form === 'house' ? W * 0.78 + 2.2 : W + 2.2;
+      const rD = bp.form === 'house' ? D * 0.64 + 2.0 : D * 0.9;
+      const rZ = bp.form === 'house' ? -2.2 : 0;
       const shape = new THREE.Shape();
-      shape.moveTo(-D * 0.45, 0);
-      shape.lineTo(0, 4.2);
-      shape.lineTo(D * 0.45, 0);
+      shape.moveTo(-rD * 0.5, 0);
+      shape.lineTo(0, 3.6);
+      shape.lineTo(rD * 0.5, 0);
       shape.closePath();
-      const geo = new THREE.ExtrudeGeometry(shape, { depth: W + 2.2, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05 });
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: rW, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.06 });
       geo.center();
-      const gable = new THREE.Mesh(geo, this.primaryStoneMat);
+      const gable = new THREE.Mesh(geo, this.secondaryStoneMat);
       gable.rotation.y = Math.PI / 2;
-      gable.position.y = 2.0;
+      gable.position.set(0, 1.8, rZ);
       gable.castShadow = true;
       gable.receiveShadow = true;
       roof.add(gable);
@@ -938,6 +1058,95 @@ export class ArchitectureScene {
     }
 
     g.add(this._registerLayer(roof, 3.2, 'custom'));
+
+    // ==================== LITERAL SITE FEATURES: GATES, WALLS, FOUNTAIN, TREES ====================
+    if (bp.hasGates) {
+      const gateG = new THREE.Group();
+      const gateZ = D * 0.5 + 2.4;
+      const halfSpan = W * 0.5 + 2.6;
+      const openingHalf = 2.5; // 5m wide double-gate driveway opening
+
+      // Left & right stone perimeter boundary walls with capstones
+      const segW = Math.max(2.5, halfSpan - openingHalf - 0.9);
+      for (const side of [-1, 1]) {
+        const cx = side * (openingHalf + 0.9 + segW * 0.5);
+        this._addBlock(gateG, segW, 2.3, 0.55, cx, 2.2, gateZ, this.primaryStoneMat);
+        this._addBlock(gateG, segW + 0.16, 0.18, 0.72, cx, 3.42, gateZ, this.secondaryStoneMat);
+        // Side return walls wrapping back around the property
+        this._addBlock(gateG, 0.55, 2.3, D * 0.95, side * halfSpan, 2.2, gateZ - D * 0.475, this.primaryStoneMat);
+
+        // Twin monolithic stone gate piers flanking the entrance
+        const px = side * (openingHalf + 0.45);
+        this._addBlock(gateG, 1.05, 3.4, 1.05, px, 2.75, gateZ, this.primaryStoneMat);
+        this._addBlock(gateG, 1.25, 0.24, 1.25, px, 4.55, gateZ, this.secondaryStoneMat);
+        // Warm glowing lantern atop each gate pier
+        this._addBlock(gateG, 0.38, 0.48, 0.38, px, 4.9, gateZ, this.warmInteriorMat, false, false);
+        this._addBlock(gateG, 0.48, 0.08, 0.48, px, 5.18, gateZ, this.ironMat);
+
+        // Wrought-iron / dark bronze hinged gate leaf (slightly swung inward 22° welcoming entry)
+        const leaf = new THREE.Group();
+        leaf.position.set(side * openingHalf, 1.15, gateZ);
+        leaf.rotation.y = side * 0.38;
+        const leafW = openingHalf - 0.12;
+        const dir = -side;
+        // Top, middle, bottom horizontal rails
+        this._addBlock(leaf, leafW, 0.1, 0.1, dir * leafW * 0.5, 2.85, 0, this.ironMat);
+        this._addBlock(leaf, leafW, 0.1, 0.1, dir * leafW * 0.5, 1.45, 0, this.ironMat);
+        this._addBlock(leaf, leafW, 0.14, 0.12, dir * leafW * 0.5, 0.25, 0, this.ironMat);
+        // Solid lower kick panel
+        this._addBlock(leaf, leafW - 0.08, 0.72, 0.05, dir * leafW * 0.5, 0.65, 0, this.ironMat);
+        // Vertical wrought-iron picket bars with spear finials
+        const pickets = 9;
+        for (let p = 0; p <= pickets; p++) {
+          const rx = dir * (0.1 + (p / pickets) * (leafW - 0.2));
+          const h = 2.95 + Math.sin((p / pickets) * Math.PI) * 0.45;
+          this._addBlock(leaf, 0.055, h, 0.055, rx, h * 0.5 + 0.1, 0, this.ironMat);
+        }
+        gateG.add(leaf);
+      }
+
+      g.add(this._registerLayer(gateG, 0.4, 'custom'));
+    }
+
+    if (bp.hasFountain) {
+      const fG = new THREE.Group();
+      const fz = D * 0.25 + 1.4;
+      const basin = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.8, 0.55, 32), this.primaryStoneMat);
+      basin.position.set(0, 1.35, fz);
+      basin.castShadow = true;
+      basin.receiveShadow = true;
+      fG.add(basin);
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 1.8, 20), this.secondaryStoneMat);
+      col.position.set(0, 2.1, fz);
+      fG.add(col);
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 0.45, 0.35, 24), this.primaryStoneMat);
+      bowl.position.set(0, 3.05, fz);
+      fG.add(bowl);
+      g.add(this._registerLayer(fG, 0.5, 'custom'));
+    }
+
+    if (bp.hasTrees) {
+      const treeG = new THREE.Group();
+      const spots = [
+        [-W * 0.5 - 1.2, D * 0.32],
+        [W * 0.5 + 1.2, D * 0.32],
+        [-W * 0.5 - 1.6, -D * 0.38],
+        [W * 0.5 + 1.6, -D * 0.38],
+      ];
+      for (const [tx, tz] of spots) {
+        // Architectural Mediterranean cypress tree
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 1.8, 10), this.woodMat);
+        trunk.position.set(tx, 1.9, tz);
+        trunk.castShadow = true;
+        treeG.add(trunk);
+        const crown = new THREE.Mesh(new THREE.ConeGeometry(1.05, 5.4, 14), this.foliageMat);
+        crown.position.set(tx, 4.9, tz);
+        crown.castShadow = true;
+        treeG.add(crown);
+      }
+      g.add(this._registerLayer(treeG, 0.3, 'custom'));
+    }
+
     this.assemblyTime = 1;
     this._assembling = false;
   }

@@ -40,6 +40,7 @@ hudRoot.innerHTML = `
     <div class="wordmark">
       <h1>Edifice</h1>
       <p id="study-title">Reflecting Water Pavilion</p>
+      <div id="study-meta" style="margin-top:3px;font-size:11.5px;color:rgba(23,22,20,0.62);letter-spacing:0.01em;"></div>
     </div>
     <button class="controls-trigger" id="btn-controls">Controls</button>
   </header>
@@ -150,6 +151,7 @@ hudRoot.innerHTML = `
 
 const els = {
   studyTitle: document.getElementById('study-title'),
+  studyMeta: document.getElementById('study-meta'),
   promptForm: document.getElementById('prompt-form'),
   quickPrompt: document.getElementById('quick-prompt'),
   btnQuickBuild: document.getElementById('btn-quick-build'),
@@ -194,6 +196,7 @@ function applySpecToUI(spec) {
   document.body.classList.toggle('theme-dark', mat.uiTheme === 'dark');
 
   els.studyTitle.textContent = cleanTitle(spec.title);
+  els.studyMeta.textContent = spec.typology === 'custom' ? (spec.architectNote || '') : '';
   els.slSun.value = spec.sunHour;
   els.slCant.value = spec.roofCantilever;
   els.slLouver.value = spec.louverAngle;
