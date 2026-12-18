@@ -517,13 +517,10 @@ export class ArchitectureScene {
     }
     g.add(this._registerLayer(basin, 0.45, 'pavilion'));
 
-    // Layer 1: Raised sanctuary deck, shadow gap, teak bench & sculptural monolith
+    // Layer 1: Raised sanctuary deck, shadow gap & sculptural monolith
     const terrace = new THREE.Group();
     this._addBlock(terrace, 22.8, 0.36, 7.8, 0, 1.3, -4.2, this.primaryStoneMat);
     this._addBlock(terrace, 22.4, 0.1, 7.4, 0, 1.1, -4.2, this.darkFrameMat);
-    this._addBlock(terrace, 4.6, 0.14, 0.76, -4.2, 1.92, -4.2, this.woodMat);
-    this._addBlock(terrace, 0.12, 0.42, 0.62, -6.0, 1.66, -4.2, this.darkFrameMat);
-    this._addBlock(terrace, 0.12, 0.42, 0.62, -2.4, 1.66, -4.2, this.darkFrameMat);
     // Minimal bronze monolith sculpture reflecting in the pool
     this._addBlock(terrace, 0.85, 2.35, 0.85, 6.2, 2.65, -3.6, this.accentMetalMat);
     g.add(this._registerLayer(terrace, 1, 'pavilion'));
@@ -773,34 +770,40 @@ export class ArchitectureScene {
       'ceramic_vase_01',
     ];
     for (const id of ids) {
-      this.gltfLoader.load(`./models/${id}/${id}.gltf`, (gltf) => {
-        const root = gltf.scene;
-        // Normalize bottom to y=0 and center x/z, preserve exact aspect ratio
-        const box = new THREE.Box3().setFromObject(root);
-        const size = new THREE.Vector3();
-        const center = new THREE.Vector3();
-        box.getSize(size);
-        box.getCenter(center);
-        const wrapper = new THREE.Group();
-        root.position.set(-center.x, -box.min.y, -center.z);
-        root.traverse((o) => {
-          if (o.isMesh) {
-            o.castShadow = true;
-            o.receiveShadow = true;
-            if (o.material) {
-              o.material.clippingPlanes = [this.clipPlane];
+      this.gltfLoader.load(
+        `./models/${id}/${id}.gltf`,
+        (gltf) => {
+          const root = gltf.scene;
+          root.updateMatrixWorld(true);
+          // Normalize bottom to y=0 and center x/z, preserve exact aspect ratio
+          const box = new THREE.Box3().setFromObject(root);
+          const size = new THREE.Vector3();
+          const center = new THREE.Vector3();
+          box.getSize(size);
+          box.getCenter(center);
+          const wrapper = new THREE.Group();
+          root.position.set(-center.x, -box.min.y, -center.z);
+          root.traverse((o) => {
+            if (o.isMesh) {
+              o.castShadow = true;
+              o.receiveShadow = true;
+              if (o.material) {
+                o.material.clippingPlanes = [this.clipPlane];
+              }
+            }
+          });
+          wrapper.add(root);
+          this.modelTemplates[id] = { scene: wrapper, height: Math.max(0.01, size.y) };
+          // Populate any already-mounted slots waiting for this model
+          for (const slot of this.modelSlots) {
+            if (slot.id === id && !slot.filled && slot.anchor.parent) {
+              this._fillModelSlot(slot);
             }
           }
-        });
-        wrapper.add(root);
-        this.modelTemplates[id] = { scene: wrapper, height: Math.max(0.01, size.y) };
-        // Populate any already-mounted slots waiting for this model
-        for (const slot of this.modelSlots) {
-          if (slot.id === id && !slot.filled && slot.anchor.parent) {
-            this._fillModelSlot(slot);
-          }
-        }
-      });
+        },
+        undefined,
+        (err) => console.error('GLTF load error:', id, err)
+      );
     }
   }
 
