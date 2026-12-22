@@ -87,9 +87,19 @@ export class ArchitectureScene {
     this.walkYaw = 0;
     this.walkPitch = -0.04;
     this.walkKeys = {};
+    this.walkPhase = 0;
+    this.targetWalkY = 2.65;
     this._draggingWalk = false;
     this._lastPointer = { x: 0, y: 0 };
+    this._pointerDownPos = { x: 0, y: 0 };
+    this.interactiveOpenables = [];
+    this.walkColliders = [];
+    this.raycaster = new THREE.Raycaster();
+    this.pointerNDC = new THREE.Vector2();
+    this._hoveredOpenable = null;
+    this.onInteractHint = null;
     this._initWalkControls();
+    this._initInteractionControls();
 
     // Live 3D Section-Cut Clipping Plane
     this.clipPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 28);
@@ -174,27 +184,32 @@ export class ArchitectureScene {
   }
 
   _buildLighting() {
-    this.hemiLight = new THREE.HemisphereLight(0xe4ecf5, 0x8f8578, 0.45);
+    this.hemiLight = new THREE.HemisphereLight(0xe6eef7, 0x8a7f72, 0.52);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xffeed6, 3.1);
+    this.sunLight = new THREE.DirectionalLight(0xffeed6, 3.25);
     this.sunLight.position.set(34, 28, 22);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 4;
-    this.sunLight.shadow.camera.far = 140;
-    const d = 30;
+    this.sunLight.shadow.camera.far = 130;
+    const d = 26;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.00045;
-    this.sunLight.shadow.normalBias = 0.03;
+    this.sunLight.shadow.bias = -0.00035;
+    this.sunLight.shadow.normalBias = 0.025;
     this.scene.add(this.sunLight);
 
+    // Subtle cool sky fill opposite the sun so shadowed facades retain architectural depth
+    this.fillLight = new THREE.DirectionalLight(0xcbd9ea, 0.48);
+    this.fillLight.position.set(-28, 16, -18);
+    this.scene.add(this.fillLight);
+
     // Warm recessed architectural gallery wash
-    this.interiorLight = new THREE.PointLight(0xffc985, 22, 28, 1.5);
-    this.interiorLight.position.set(0, 4.4, -3.5);
+    this.interiorLight = new THREE.PointLight(0xffd7a3, 24, 28, 1.4);
+    this.interiorLight.position.set(0, 4.2, -3.5);
     this.scene.add(this.interiorLight);
   }
 
@@ -392,15 +407,133 @@ export class ArchitectureScene {
       waterNormals: this.waterNormals,
       sunDirection: new THREE.Vector3(0.6, 0.5, 0.4).normalize(),
       sunColor: 0xffe8c8,
-      waterColor: 0x11222e,
-      distortionScale: 0.35,
+      waterColor: 0x0d2836,
+      distortionScale: 0.85,
       fog: true,
     });
     water.rotation.x = -Math.PI / 2;
     water.position.y = yPos;
-    water.material.uniforms.size.value = 3.0;
+    water.material.uniforms.size.value = 2.6;
     this.waterMeshes.push(water);
     return water;
+  }
+
+  _addCollider(study, minX, maxX, minZ, maxZ, floor = 0, openableRef = null) {
+    this.walkColliders.push({ study, minX, maxX, minZ, maxZ, floor, openableRef });
+  }
+
+  _addOpenable(parent, opts) {
+    const {
+      study,
+      kind = 'window',
+      label = 'window',
+      hingeX,
+      hingeY,
+      hingeZ,
+      w,
+      h,
+      d = 0.08,
+      leafOffsetX,
+      openAngle = -1.25,
+      isOpen = false,
+      isGlass = true,
+      frameMat = this.ironMat,
+      leafMat = this.glassMat,
+    } = opts;
+
+    const pivot = new THREE.Group();
+    pivot.position.set(hingeX, hingeY, hingeZ);
+    const startAngle = isOpen ? openAngle : 0;
+    pivot.rotation.y = startAngle;
+
+    const openable = {
+      study,
+      kind,
+      label,
+      pivot,
+      isOpen,
+      openAngle,
+      currentAngle: startAngle,
+    };
+
+    const tag = (mesh) => {
+      mesh.userData.openable = openable;
+      return mesh;
+    };
+
+    if (isGlass) {
+      // Glazed casement window or glass pivot door with real perimeter frame & bronze handle
+      tag(this._addBlock(pivot, w - 0.1, h - 0.1, Math.max(0.04, d * 0.5), leafOffsetX, h * 0.5, 0, leafMat, false, false));
+      tag(this._addBlock(pivot, w, 0.07, d, leafOffsetX, h - 0.035, 0, frameMat));
+      tag(this._addBlock(pivot, w, 0.07, d, leafOffsetX, 0.035, 0, frameMat));
+      tag(this._addBlock(pivot, 0.07, h, d, leafOffsetX - w * 0.5 + 0.035, h * 0.5, 0, frameMat));
+      tag(this._addBlock(pivot, 0.07, h, d, leafOffsetX + w * 0.5 - 0.035, h * 0.5, 0, frameMat));
+      // Horizontal mullion bar
+      tag(this._addBlock(pivot, w - 0.08, 0.045, d * 0.85, leafOffsetX, h * 0.52, 0, frameMat));
+    } else {
+      // Solid architectural timber door leaf with recessed panel frame
+      tag(this._addBlock(pivot, w, h, d, leafOffsetX, h * 0.5, 0, leafMat));
+    }
+
+    // Brushed-bronze architectural handle on the latch edge (both sides so clickable inside & outside)
+    const handleX = leafOffsetX + (leafOffsetX >= 0 ? w * 0.42 : -w * 0.42);
+    const handleY = kind === 'door' ? Math.min(1.12, h * 0.42) : h * 0.48;
+    tag(this._addBlock(pivot, 0.04, 0.24, d + 0.1, handleX, handleY, 0, this.accentMetalMat, false, false));
+
+    parent.add(pivot);
+    this.interactiveOpenables.push(openable);
+    return openable;
+  }
+
+  _initInteractionControls() {
+    const dom = this.renderer.domElement;
+    const getHitOpenable = (clientX, clientY) => {
+      const rect = dom.getBoundingClientRect();
+      this.pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      this.pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+      const activeStudy = this.spec.typology;
+      const targets = [];
+      for (const op of this.interactiveOpenables) {
+        if (op.study === activeStudy && op.pivot.parent) {
+          targets.push(op.pivot);
+        }
+      }
+      if (!targets.length) return null;
+      const hits = this.raycaster.intersectObjects(targets, true);
+      for (const h of hits) {
+        if (h.object?.userData?.openable) return h.object.userData.openable;
+      }
+      return null;
+    };
+
+    dom.addEventListener('pointerdown', (e) => {
+      this._pointerDownPos = { x: e.clientX, y: e.clientY };
+    });
+
+    dom.addEventListener('pointermove', (e) => {
+      if (this._draggingWalk) return;
+      const hit = getHitOpenable(e.clientX, e.clientY);
+      if (hit !== this._hoveredOpenable) {
+        this._hoveredOpenable = hit;
+        dom.style.cursor = hit ? 'pointer' : '';
+        if (this.onInteractHint) {
+          this.onInteractHint(hit ? `Click to ${hit.isOpen ? 'close' : 'open'} ${hit.label}` : '');
+        }
+      }
+    });
+
+    dom.addEventListener('pointerup', (e) => {
+      const dist = Math.hypot(e.clientX - this._pointerDownPos.x, e.clientY - this._pointerDownPos.y);
+      if (dist > 6) return; // Dragged to orbit/look — do not toggle
+      const hit = getHitOpenable(e.clientX, e.clientY);
+      if (hit) {
+        hit.isOpen = !hit.isOpen;
+        if (this.onInteractHint) {
+          this.onInteractHint(`Click to ${hit.isOpen ? 'close' : 'open'} ${hit.label}`);
+        }
+      }
+    });
   }
 
   _buildSiteContext() {
@@ -515,9 +648,32 @@ export class ArchitectureScene {
     curveWall.receiveShadow = true;
     structure.add(curveWall);
 
-    // Furnished living room & kitchen inside (no overlapping glowing slab that z-fights the plaster wall)
-    this._buildFurnishedInterior(structure, 16.6, 5.4, 1.48, -4.4, 0);
-    this._addBlock(structure, 18.0, 4.8, 0.08, 0, 3.9, -1.6, this.glassMat, false, false);
+    // Furnished living room & kitchen inside (pavilion theme + real wall/island colliders)
+    this._buildFurnishedInterior(structure, 16.6, 5.4, 1.48, -4.4, 0, 4.6, 'pavilion', 'pavilion');
+    // 8 individually clickable hinged architectural glass casement windows & center pivot doors
+    for (let b = -4; b < 4; b++) {
+      const bayX = b * 2.25;
+      const isCenterDoor = b === -1 || b === 0;
+      const hingeLeft = b !== 0;
+      const op = this._addOpenable(structure, {
+        study: 'pavilion',
+        kind: isCenterDoor ? 'door' : 'window',
+        label: isCenterDoor ? 'glass patio door' : 'casement window',
+        hingeX: hingeLeft ? bayX + 0.04 : bayX + 2.21,
+        hingeY: 1.56,
+        hingeZ: -1.6,
+        w: 2.16,
+        h: 4.7,
+        d: 0.09,
+        leafOffsetX: hingeLeft ? 1.08 : -1.08,
+        openAngle: hingeLeft ? -1.35 : 1.35,
+        isOpen: isCenterDoor,
+        isGlass: true,
+        frameMat: this.darkFrameMat,
+        leafMat: this.glassMat,
+      });
+      this._addCollider('pavilion', bayX, bayX + 2.25, -1.78, -1.42, 0, op);
+    }
     for (let m = -4; m <= 4; m++) {
       this._addBlock(structure, 0.07, 4.88, 0.16, m * 2.25, 3.9, -1.6, this.darkFrameMat);
     }
@@ -842,101 +998,202 @@ export class ArchitectureScene {
     return anchor;
   }
 
-  // ==================== WALKABLE FURNISHED INTERIOR BUILDER ====================
-  _buildFurnishedInterior(parent, w, d, yFloor, zCenter, floorIndex = 0, floorH = 3.5) {
-    // Real Herringbone Oak Parquet flooring + bright warm-white plaster ceiling (cleanly below structural slab!)
-    this._addBlock(parent, w - 0.6, 0.08, d - 0.6, 0, yFloor + 0.04, zCenter, this.oakFloorMat, false, true);
-    this._addBlock(parent, w - 0.72, 0.08, d - 0.72, 0, yFloor + floorH - 0.24, zCenter, this.ceilingPlasterMat, false, true);
-    // Crisp Venetian plaster back wall + left/right interior linings + oak baseboard trim
+  // ==================== WALKABLE FURNISHED INTERIOR BUILDER (DISTINCT PER BUILDING TYPE!) ====================
+  _buildFurnishedInterior(parent, w, d, yFloor, zCenter, floorIndex = 0, floorH = 3.5, theme = 'pavilion', study = 'custom') {
+    const isLoft = theme === 'apartment';
+    const isHouse = theme === 'house';
+    const isCastle = theme === 'castle';
+    const isSanctuary = theme === 'sanctuary';
+
+    // Distinct interior wall & floor materials per building theme
+    const wallMat = isLoft
+      ? this.secondaryStoneMat
+      : isCastle
+      ? this.primaryStoneMat
+      : this.plasterMat;
+    const floorMat = isCastle || isSanctuary ? this.primaryStoneMat : this.oakFloorMat;
     const backZ = zCenter - d * 0.5 + 0.34;
-    this._addBlock(parent, w - 0.84, floorH - 0.3, 0.1, 0, yFloor + floorH * 0.5, backZ, this.plasterMat, false, true);
+
+    // Register solid interior boundary colliders (back, left, right walls) so walk mode obeys physics
+    this._addCollider(study, -w * 0.5, w * 0.5, backZ - 0.35, backZ + 0.18, floorIndex);
+    this._addCollider(study, -w * 0.5 - 0.25, -(w * 0.5 - 0.42), zCenter - d * 0.5, zCenter + d * 0.5, floorIndex);
+    this._addCollider(study, w * 0.5 - 0.42, w * 0.5 + 0.25, zCenter - d * 0.5, zCenter + d * 0.5, floorIndex);
+
+    // Flooring + bright matte-white plaster ceiling cleanly below structural slab
+    this._addBlock(parent, w - 0.6, 0.08, d - 0.6, 0, yFloor + 0.04, zCenter, floorMat, false, true);
+    this._addBlock(parent, w - 0.72, 0.08, d - 0.72, 0, yFloor + floorH - 0.24, zCenter, this.ceilingPlasterMat, false, true);
+    // Crisp interior wall linings + oak baseboard trim
+    this._addBlock(parent, w - 0.84, floorH - 0.3, 0.1, 0, yFloor + floorH * 0.5, backZ, wallMat, false, true);
     this._addBlock(parent, 0.1, floorH - 0.3, d - 0.84, -(w * 0.5 - 0.34), yFloor + floorH * 0.5, zCenter, this.plasterMat, false, true);
     this._addBlock(parent, 0.1, floorH - 0.3, d - 0.84, w * 0.5 - 0.34, yFloor + floorH * 0.5, zCenter, this.plasterMat, false, true);
     this._addBlock(parent, w - 0.86, 0.13, 0.14, 0, yFloor + 0.12, backZ + 0.04, this.oakFloorMat, false, true);
+
+    // Exposed architectural ceiling timber beams for Houses & Castles
+    if (isHouse || isCastle) {
+      const beamCount = Math.max(4, Math.round(w / 2.6));
+      for (let b = 0; b < beamCount; b++) {
+        const bx = -(w * 0.44) + (b / Math.max(1, beamCount - 1)) * (w * 0.88);
+        this._addBlock(parent, 0.18, 0.22, d - 0.9, bx, yFloor + floorH - 0.36, zCenter, this.walnutMat);
+      }
+    }
 
     const halfW = (w - 1.6) * 0.5;
     const innerBackZ = zCenter - d * 0.5 + 0.95;
 
     if (floorIndex === 0) {
-      // ---------- LIVING ROOM (Left Zone — Real Poly Haven GLTF Models!) ----------
       const lx = -Math.min(3.1, halfW * 0.44);
       const lz = zCenter + 0.05;
-
-      // Woven bouclé area rug (real PBR fabric texture!)
-      this._addBlock(parent, Math.min(4.8, halfW * 0.9), 0.03, Math.min(3.6, d * 0.56), lx, yFloor + 0.095, lz, this.rugMat, false, true);
-
-      // Real sculpted Poly Haven Sofa_01, ArmChair_01, coffee_table_round_01, ceramic_vase_01!
-      this._placeModel(parent, 'Sofa_01', lx, yFloor + 0.11, innerBackZ + 0.55, 0.94, 0);
-      this._placeModel(parent, 'ArmChair_01', lx - 1.95, yFloor + 0.11, lz + 0.45, 0.88, Math.PI * 0.35);
-      this._placeModel(parent, 'coffee_table_round_01', lx + 0.15, yFloor + 0.11, lz + 0.35, 0.46, 0);
-      this._placeModel(parent, 'ceramic_vase_01', lx + 0.16, yFloor + 0.57, lz + 0.35, 0.34, 0);
-      // Sculptural travertine pedestal plinth + ceramic vessel (clean architectural focal piece)
-      this._addBlock(parent, 0.48, 0.92, 0.48, -0.45, yFloor + 0.54, innerBackZ + 0.15, this.marbleMat);
-      this._placeModel(parent, 'ceramic_vase_01', -0.45, yFloor + 1.0, innerBackZ + 0.15, 0.42, 0.8);
-
-      // Museum-framed architectural canvas + brushed-brass gallery picture light
-      this._addBlock(parent, 2.26, 1.42, 0.06, lx, yFloor + 2.08, backZ + 0.09, this.walnutMat);
-      this._addBlock(parent, 2.1, 1.26, 0.07, lx, yFloor + 2.08, backZ + 0.11, this.artMat, false, false);
-      this._addBlock(parent, 0.95, 0.035, 0.04, lx, yFloor + 2.92, backZ + 0.24, this.accentMetalMat, false, false);
-      this._addBlock(parent, 0.03, 0.03, 0.18, lx - 0.32, yFloor + 2.92, backZ + 0.16, this.accentMetalMat, false, false);
-      this._addBlock(parent, 0.03, 0.03, 0.18, lx + 0.32, yFloor + 2.92, backZ + 0.16, this.accentMetalMat, false, false);
-
-      // ---------- KITCHEN & DINING (Right Zone — Fluted PBR Walnut + Carrara Marble Waterfall!) ----------
       const kx = Math.min(3.1, halfW * 0.44);
-      const backCabW = Math.min(4.6, halfW * 0.9);
-      // Full-height veined Carrara marble backsplash slab behind the back counter
-      this._addBlock(parent, backCabW + 0.06, 1.35, 0.05, kx, yFloor + 1.7, backZ + 0.08, this.marbleMat, false, true);
-      // Back walnut cabinetry + dark recessed toe-kick + Carrara marble countertop
-      this._addBlock(parent, backCabW, 0.1, 0.65, kx, yFloor + 0.13, innerBackZ - 0.05, this.darkFrameMat, false, true);
-      this._addBlock(parent, backCabW, 0.82, 0.75, kx, yFloor + 0.59, innerBackZ, this.walnutMat);
-      this._addBlock(parent, backCabW + 0.1, 0.06, 0.82, kx, yFloor + 1.03, innerBackZ, this.marbleMat);
-      // Matte-black undermount sink + gooseneck faucet
-      this._addBlock(parent, 0.78, 0.03, 0.48, kx, yFloor + 1.06, innerBackZ, this.ironMat);
-      this._addBlock(parent, 0.035, 0.36, 0.035, kx, yFloor + 1.24, innerBackZ - 0.24, this.ironMat);
-      this._addBlock(parent, 0.035, 0.035, 0.22, kx, yFloor + 1.4, innerBackZ - 0.14, this.ironMat);
-      // Floating walnut upper kitchen shelves
-      this._addBlock(parent, Math.min(3.8, halfW * 0.76), 0.05, 0.32, kx, yFloor + 1.92, backZ + 0.24, this.walnutMat);
-      this._addBlock(parent, Math.min(3.8, halfW * 0.76), 0.05, 0.32, kx, yFloor + 2.42, backZ + 0.24, this.walnutMat);
 
-      // Carrara marble waterfall kitchen island + fluted walnut vertical slats + 3 real GLTF barstools!
-      const iz = innerBackZ + 1.95;
-      const islW = Math.min(3.6, halfW * 0.72);
-      this._addBlock(parent, islW - 0.16, 0.1, 0.96, kx, yFloor + 0.13, iz, this.darkFrameMat, false, true);
-      this._addBlock(parent, islW - 0.12, 0.82, 1.04, kx, yFloor + 0.59, iz, this.walnutMat);
-      // Waterfall marble top + crisp mitered left & right marble slab sides
-      this._addBlock(parent, islW + 0.04, 0.06, 1.22, kx, yFloor + 1.03, iz, this.marbleMat);
-      this._addBlock(parent, 0.06, 0.96, 1.22, kx - islW * 0.5 - 0.01, yFloor + 0.56, iz, this.marbleMat);
-      this._addBlock(parent, 0.06, 0.96, 1.22, kx + islW * 0.5 + 0.01, yFloor + 0.56, iz, this.marbleMat);
-      // Vertical fluted walnut architectural ribs along front of island
-      const fluteCount = 14;
-      for (let f = 0; f < fluteCount; f++) {
-        const fx = kx - (islW - 0.3) * 0.5 + (f / (fluteCount - 1)) * (islW - 0.3);
-        this._addBlock(parent, 0.035, 0.8, 0.03, fx, yFloor + 0.59, iz + 0.53, this.walnutMat, false, true);
-      }
-      for (let s = -1; s <= 1; s++) {
-        const sx = kx + s * 1.05;
-        this._placeModel(parent, 'bar_chair_round_01', sx, yFloor + 0.08, iz + 0.92, 0.76, 0);
-        const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 1.08, 6), this.ironMat);
-        cord.position.set(sx, yFloor + 2.86, iz);
-        parent.add(cord);
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 14), this.warmInteriorMat);
-        bulb.position.set(sx, yFloor + 2.34, iz);
-        parent.add(bulb);
-      }
-      this._placeModel(parent, 'potted_plant_02', kx + halfW * 0.44, yFloor + 0.08, iz - 0.5, 1.25, 1.2);
+      if (isSanctuary) {
+        // ---------- SANCTUARY / CHAPEL / GALLERY INTERIOR ----------
+        // Vertical acoustic walnut slat wall behind central marble pedestal
+        const slats = 26;
+        for (let i = 0; i < slats; i++) {
+          const sx = -(w * 0.36) + (i / (slats - 1)) * (w * 0.72);
+          this._addBlock(parent, 0.08, floorH - 0.65, 0.08, sx, yFloor + floorH * 0.48, backZ + 0.09, this.walnutMat);
+        }
+        // Central travertine altar / gallery plinth + ceramic vessel
+        this._addBlock(parent, 1.8, 0.98, 0.85, 0, yFloor + 0.57, innerBackZ + 0.65, this.marbleMat);
+        this._placeModel(parent, 'ceramic_vase_01', 0, yFloor + 1.06, innerBackZ + 0.65, 0.48, 0.4);
+        this._addCollider(study, -1.0, 1.0, innerBackZ + 0.15, innerBackZ + 1.15, floorIndex);
+        // Serene stone gallery benches left & right
+        for (const bx of [-3.2, 3.2]) {
+          this._addBlock(parent, 2.8, 0.46, 0.68, bx, yFloor + 0.31, lz + 0.5, this.primaryStoneMat);
+          this._addCollider(study, bx - 1.45, bx + 1.45, lz + 0.12, lz + 0.88, floorIndex);
+        }
+      } else if (isCastle) {
+        // ---------- GRAND HISTORIC CASTLE HALL ----------
+        // Rich woven tapestry on the back stone wall
+        this._addBlock(parent, 2.8, 2.2, 0.06, 0, yFloor + 2.35, backZ + 0.1, this.terracottaMat);
+        this._addBlock(parent, 3.1, 0.08, 0.08, 0, yFloor + 3.48, backZ + 0.12, this.accentMetalMat);
+        // Grand dark-walnut banquet table + brass candlesticks
+        this._addBlock(parent, 5.2, 0.12, 1.45, kx * 0.65, yFloor + 0.86, lz + 0.2, this.walnutMat);
+        this._addBlock(parent, 0.22, 0.78, 1.1, kx * 0.65 - 2.1, yFloor + 0.44, lz + 0.2, this.walnutMat);
+        this._addBlock(parent, 0.22, 0.78, 1.1, kx * 0.65 + 2.1, yFloor + 0.44, lz + 0.2, this.walnutMat);
+        this._addCollider(study, kx * 0.65 - 2.65, kx * 0.65 + 2.65, lz - 0.58, lz + 0.98, floorIndex);
+        for (let c = -1; c <= 1; c++) {
+          this._addBlock(parent, 0.07, 0.36, 0.07, kx * 0.65 + c * 1.4, yFloor + 1.1, lz + 0.2, this.accentMetalMat);
+          const flame = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 10), this.warmInteriorMat);
+          flame.position.set(kx * 0.65 + c * 1.4, yFloor + 1.32, lz + 0.2);
+          parent.add(flame);
+        }
+        // Stone hearth & lounge seating on left
+        this._addBlock(parent, 2.2, 1.8, 0.78, lx, yFloor + 0.98, innerBackZ - 0.18, this.secondaryStoneMat);
+        this._addBlock(parent, 1.2, 0.95, 0.45, lx, yFloor + 0.56, innerBackZ + 0.04, this.ironMat);
+        const ember = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.2, 0.25), this.warmInteriorMat);
+        ember.position.set(lx, yFloor + 0.25, innerBackZ + 0.05);
+        parent.add(ember);
+        this._placeModel(parent, 'Sofa_01', lx, yFloor + 0.11, lz + 0.65, 0.94, Math.PI);
+        this._placeModel(parent, 'ArmChair_01', lx - 2.0, yFloor + 0.11, lz + 0.1, 0.88, Math.PI * 0.4);
+      } else {
+        // ---------- LIVING ROOM (Tailored for Pavilion vs Residential House vs Loft Apartment!) ----------
+        this._addBlock(parent, Math.min(4.8, halfW * 0.9), 0.03, Math.min(3.6, d * 0.56), lx, yFloor + 0.095, lz, this.rugMat, false, true);
 
-      // Bright, airy daylight-balanced interior architectural lighting
-      const roomLight = new THREE.PointLight(0xfff7eb, 24, 24, 1.3);
+        this._placeModel(parent, 'Sofa_01', lx, yFloor + 0.11, innerBackZ + 0.55, 0.94, 0);
+        this._placeModel(parent, 'ArmChair_01', lx - 1.95, yFloor + 0.11, lz + 0.45, 0.88, Math.PI * 0.35);
+        this._placeModel(parent, 'coffee_table_round_01', lx + 0.15, yFloor + 0.11, lz + 0.35, 0.46, 0);
+        this._placeModel(parent, 'ceramic_vase_01', lx + 0.16, yFloor + 0.57, lz + 0.35, 0.34, 0);
+        this._addCollider(study, lx - 1.35, lx + 1.35, innerBackZ + 0.05, innerBackZ + 1.05, floorIndex);
+
+        if (isHouse) {
+          // Residential House: Travertine hearth fireplace + glowing fire + mantle artwork
+          this._addBlock(parent, 1.95, floorH - 0.38, 0.58, -0.35, yFloor + (floorH - 0.38) * 0.5 + 0.08, backZ + 0.3, this.primaryStoneMat);
+          this._addBlock(parent, 1.15, 0.85, 0.4, -0.35, yFloor + 0.52, backZ + 0.45, this.ironMat);
+          const fire = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.24, 0.22), this.warmInteriorMat);
+          fire.position.set(-0.35, yFloor + 0.24, backZ + 0.48);
+          parent.add(fire);
+          this._addBlock(parent, 2.15, 0.09, 0.68, -0.35, yFloor + 1.42, backZ + 0.34, this.walnutMat);
+          this._placeModel(parent, 'ceramic_vase_01', -0.35, yFloor + 1.46, backZ + 0.38, 0.38, 0.6);
+          this._addCollider(study, -1.4, 0.7, backZ, backZ + 0.72, floorIndex);
+        } else if (isLoft) {
+          // Modern Apartment Loft: Floor-to-ceiling black-steel architectural bookcase with colorful books!
+          const bx = -0.45;
+          this._addBlock(parent, 0.05, 2.6, 0.38, bx - 0.68, yFloor + 1.38, backZ + 0.26, this.ironMat);
+          this._addBlock(parent, 0.05, 2.6, 0.38, bx + 0.68, yFloor + 1.38, backZ + 0.26, this.ironMat);
+          for (let sh = 0; sh < 5; sh++) {
+            const sy = yFloor + 0.48 + sh * 0.52;
+            this._addBlock(parent, 1.4, 0.04, 0.38, bx, sy, backZ + 0.26, this.walnutMat);
+            // Curated books & sculptural objects on each shelf
+            for (let bk = 0; bk < 4; bk++) {
+              const mat = this.flowerMats[(sh + bk) % this.flowerMats.length];
+              this._addBlock(parent, 0.08, 0.24 + (bk % 2) * 0.06, 0.22, bx - 0.46 + bk * 0.14 + (sh % 2) * 0.3, sy + 0.15, backZ + 0.26, mat, false, false);
+            }
+          }
+          this._addCollider(study, bx - 0.78, bx + 0.78, backZ, backZ + 0.52, floorIndex);
+        } else {
+          // Pavilion Gallery Lounge: Sculptural marble plinth + ceramic vessel
+          this._addBlock(parent, 0.48, 0.92, 0.48, -0.45, yFloor + 0.54, innerBackZ + 0.15, this.marbleMat);
+          this._placeModel(parent, 'ceramic_vase_01', -0.45, yFloor + 1.0, innerBackZ + 0.15, 0.42, 0.8);
+          this._addCollider(study, -0.78, -0.12, innerBackZ - 0.18, innerBackZ + 0.48, floorIndex);
+        }
+
+        // Museum-framed architectural canvas + brushed-brass gallery picture light
+        this._addBlock(parent, 2.26, 1.42, 0.06, lx, yFloor + 2.08, backZ + 0.09, this.walnutMat);
+        this._addBlock(parent, 2.1, 1.26, 0.07, lx, yFloor + 2.08, backZ + 0.11, this.artMat, false, false);
+        this._addBlock(parent, 0.95, 0.035, 0.04, lx, yFloor + 2.92, backZ + 0.24, this.accentMetalMat, false, false);
+        this._addBlock(parent, 0.03, 0.03, 0.18, lx - 0.32, yFloor + 2.92, backZ + 0.16, this.accentMetalMat, false, false);
+        this._addBlock(parent, 0.03, 0.03, 0.18, lx + 0.32, yFloor + 2.92, backZ + 0.16, this.accentMetalMat, false, false);
+
+        // ---------- KITCHEN & DINING (Right Zone — Casts Real Shadows + Solid Colliders!) ----------
+        const backCabW = Math.min(4.6, halfW * 0.9);
+        const cabMat = isHouse ? this.oakFloorMat : this.walnutMat;
+        this._addBlock(parent, backCabW + 0.06, 1.35, 0.05, kx, yFloor + 1.7, backZ + 0.08, this.marbleMat, false, true);
+        this._addBlock(parent, backCabW, 0.1, 0.65, kx, yFloor + 0.13, innerBackZ - 0.05, this.darkFrameMat, false, true);
+        this._addBlock(parent, backCabW, 0.82, 0.75, kx, yFloor + 0.59, innerBackZ, cabMat);
+        this._addBlock(parent, backCabW + 0.1, 0.06, 0.82, kx, yFloor + 1.03, innerBackZ, this.marbleMat);
+        this._addCollider(study, kx - backCabW * 0.5 - 0.08, kx + backCabW * 0.5 + 0.08, innerBackZ - 0.48, innerBackZ + 0.48, floorIndex);
+
+        // Matte-black undermount sink + gooseneck faucet
+        this._addBlock(parent, 0.78, 0.03, 0.48, kx, yFloor + 1.06, innerBackZ, this.ironMat);
+        this._addBlock(parent, 0.035, 0.36, 0.035, kx, yFloor + 1.24, innerBackZ - 0.24, this.ironMat);
+        this._addBlock(parent, 0.035, 0.035, 0.22, kx, yFloor + 1.4, innerBackZ - 0.14, this.ironMat);
+        this._addBlock(parent, Math.min(3.8, halfW * 0.76), 0.05, 0.32, kx, yFloor + 1.92, backZ + 0.24, cabMat);
+        this._addBlock(parent, Math.min(3.8, halfW * 0.76), 0.05, 0.32, kx, yFloor + 2.42, backZ + 0.24, cabMat);
+
+        // Carrara marble waterfall kitchen island + fluted ribs + 3 GLTF barstools
+        const iz = innerBackZ + 1.95;
+        const islW = Math.min(3.6, halfW * 0.72);
+        this._addBlock(parent, islW - 0.16, 0.1, 0.96, kx, yFloor + 0.13, iz, this.darkFrameMat, false, true);
+        this._addBlock(parent, islW - 0.12, 0.82, 1.04, kx, yFloor + 0.59, iz, cabMat);
+        this._addBlock(parent, islW + 0.04, 0.06, 1.22, kx, yFloor + 1.03, iz, this.marbleMat);
+        this._addBlock(parent, 0.06, 0.96, 1.22, kx - islW * 0.5 - 0.01, yFloor + 0.56, iz, this.marbleMat);
+        this._addBlock(parent, 0.06, 0.96, 1.22, kx + islW * 0.5 + 0.01, yFloor + 0.56, iz, this.marbleMat);
+        this._addCollider(study, kx - islW * 0.5 - 0.1, kx + islW * 0.5 + 0.1, iz - 0.66, iz + 0.66, floorIndex);
+
+        const fluteCount = 14;
+        for (let f = 0; f < fluteCount; f++) {
+          const fx = kx - (islW - 0.3) * 0.5 + (f / (fluteCount - 1)) * (islW - 0.3);
+          this._addBlock(parent, 0.035, 0.8, 0.03, fx, yFloor + 0.59, iz + 0.53, cabMat, false, true);
+        }
+        for (let s = -1; s <= 1; s++) {
+          const sx = kx + s * 1.05;
+          this._placeModel(parent, 'bar_chair_round_01', sx, yFloor + 0.08, iz + 0.92, 0.76, 0);
+          const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 1.08, 6), this.ironMat);
+          cord.position.set(sx, yFloor + 2.86, iz);
+          parent.add(cord);
+          const bulb = new THREE.Mesh(
+            new THREE.SphereGeometry(0.11, 14, 14),
+            isLoft ? this.accentMetalMat : this.warmInteriorMat
+          );
+          bulb.position.set(sx, yFloor + 2.34, iz);
+          parent.add(bulb);
+        }
+      }
+
+      // Bright, daylight-balanced interior light
+      const roomLight = new THREE.PointLight(isCastle ? 0xffdfb0 : 0xfff7eb, 26, 24, 1.3);
       roomLight.position.set(0, yFloor + 2.75, zCenter + 0.6);
       parent.add(roomLight);
       const artWash = new THREE.PointLight(0xfff2dc, 8, 8, 1.6);
       artWash.position.set(lx, yFloor + 2.65, backZ + 0.7);
       parent.add(artWash);
     } else {
-      // ---------- UPPER FLOOR: BEDROOM & LOUNGE ----------
+      // ---------- UPPER FLOOR: BEDROOM & STUDIO ----------
       const bx = -halfW * 0.42;
       this._addBlock(parent, 2.35, 0.34, 2.5, bx, yFloor + 0.24, innerBackZ + 1.05, this.walnutMat);
       this._addBlock(parent, 2.15, 0.28, 2.3, bx, yFloor + 0.54, innerBackZ + 1.05, this.linenMat);
+      this._addCollider(study, bx - 1.25, bx + 1.25, innerBackZ - 0.25, innerBackZ + 2.35, floorIndex);
       this._addBlock(parent, 2.5, 1.15, 0.16, bx, yFloor + 0.85, innerBackZ - 0.15, this.walnutMat);
       this._addBlock(parent, 0.72, 0.2, 0.42, bx - 0.52, yFloor + 0.78, innerBackZ + 0.25, this.terracottaMat);
       this._addBlock(parent, 0.72, 0.2, 0.42, bx + 0.52, yFloor + 0.78, innerBackZ + 0.25, this.terracottaMat);
@@ -961,6 +1218,8 @@ export class ArchitectureScene {
     this.waterMeshes = this.waterMeshes.filter((w) => !this.customWaterMeshes.includes(w));
     this.customWaterMeshes = [];
     this.layeredParts = this.layeredParts.filter((p) => p.study !== 'custom');
+    this.interactiveOpenables = this.interactiveOpenables.filter((o) => o.study !== 'custom');
+    this.walkColliders = this.walkColliders.filter((c) => c.study !== 'custom');
     this.customLouvers = [];
     this.customFloors = [];
 
@@ -977,23 +1236,37 @@ export class ArchitectureScene {
 
     if (bp.waterStyle === 'circular') {
       const r = Math.max(W, D) * 0.56;
-      const wMesh = this._createMirrorWater(new THREE.CircleGeometry(r, 64), 1.1);
+      const basin = new THREE.Mesh(new THREE.CircleGeometry(r, 64), this.darkFrameMat);
+      basin.rotation.x = -Math.PI / 2;
+      basin.position.y = 1.04;
+      base.add(basin);
+      const wMesh = this._createMirrorWater(new THREE.CircleGeometry(r, 64), 1.12);
       base.add(wMesh);
       this.customWaterMeshes.push(wMesh);
-      const curb = new THREE.Mesh(new THREE.RingGeometry(r - 0.1, r + 0.5, 64), this.primaryStoneMat);
+      const curb = new THREE.Mesh(new THREE.RingGeometry(r - 0.12, r + 0.55, 64), this.primaryStoneMat);
       curb.rotation.x = -Math.PI / 2;
-      curb.position.y = 1.12;
+      curb.position.y = 1.15;
       base.add(curb);
     } else if (bp.waterStyle === 'moat') {
-      const wMesh = this._createMirrorWater(new THREE.PlaneGeometry(W + 5.2, D + 5.2), 1.09);
+      this._addBlock(base, W + 5.6, 0.12, D + 5.6, 0, 1.02, 0, this.darkFrameMat, false, true);
+      const wMesh = this._createMirrorWater(new THREE.PlaneGeometry(W + 5.2, D + 5.2), 1.11);
       base.add(wMesh);
       this.customWaterMeshes.push(wMesh);
-      this._addBlock(base, W * 0.86, 0.42, D * 0.86, 0, 1.12, 0, this.primaryStoneMat);
+      this._addBlock(base, W * 0.86, 0.42, D * 0.86, 0, 1.14, 0, this.primaryStoneMat);
     } else if (bp.waterStyle !== 'none') {
-      const wMesh = this._createMirrorWater(new THREE.PlaneGeometry(W + 2.4, D * 0.58), 1.09);
-      wMesh.position.set(0, 1.09, D * 0.36);
+      const pw = W + 2.4;
+      const pd = D * 0.58;
+      const pz = D * 0.36;
+      // Recessed dark-stone pool basin + travertine coping rim for realistic water depth
+      this._addBlock(base, pw + 0.5, 0.14, pd + 0.5, 0, 1.02, pz, this.darkFrameMat, false, true);
+      const wMesh = this._createMirrorWater(new THREE.PlaneGeometry(pw, pd), 1.11);
+      wMesh.position.set(0, 1.11, pz);
       base.add(wMesh);
       this.customWaterMeshes.push(wMesh);
+      this._addBlock(base, pw + 0.7, 0.08, 0.32, 0, 1.13, pz + pd * 0.5 + 0.14, this.primaryStoneMat);
+      this._addBlock(base, pw + 0.7, 0.08, 0.32, 0, 1.13, pz - pd * 0.5 - 0.14, this.primaryStoneMat);
+      this._addBlock(base, 0.32, 0.08, pd + 0.4, -pw * 0.5 - 0.14, 1.13, pz, this.primaryStoneMat);
+      this._addBlock(base, 0.32, 0.08, pd + 0.4, pw * 0.5 + 0.14, 1.13, pz, this.primaryStoneMat);
     }
 
     if (bp.hasBridge || bp.form === 'bridge') {
@@ -1053,18 +1326,19 @@ export class ArchitectureScene {
         this._addBlock(fl, 0.48, floorH, d, w * 0.5, y0 + floorH * 0.5, houseZ, this.primaryStoneMat);
         // Front wall with framed windows & open central doorway so you can walk inside!
         this._addBlock(fl, w, 0.72, 0.48, 0, y0 + floorH - 0.36, houseZ + d * 0.5, this.primaryStoneMat);
-        // Left & right lower sill walls leaving the center doorway completely open to walk through
+        // Left & right lower sill walls leaving the center doorway open to walk through
         const wingW = Math.max(1.5, (w - 3.0) * 0.5);
         this._addBlock(fl, wingW, 0.68, 0.48, -(1.5 + wingW * 0.5), y0 + 0.34, houseZ + d * 0.5, this.primaryStoneMat);
         this._addBlock(fl, wingW, 0.68, 0.48, 1.5 + wingW * 0.5, y0 + 0.34, houseZ + d * 0.5, this.primaryStoneMat);
-        // Left & right window glazing (center doorway open!)
-        this._addBlock(fl, wingW - 0.4, floorH - 0.85, 0.06, -(1.5 + wingW * 0.5), y0 + floorH * 0.5, houseZ + d * 0.5 - 0.18, this.glassMat, false, false);
-        this._addBlock(fl, wingW - 0.4, floorH - 0.85, 0.06, 1.5 + wingW * 0.5, y0 + floorH * 0.5, houseZ + d * 0.5 - 0.18, this.glassMat, false, false);
+        // Solid front wing wall colliders (center doorway handled by interactive door collider below!)
+        this._addCollider('custom', -w * 0.5, -1.35, houseZ + d * 0.5 - 0.32, houseZ + d * 0.5 + 0.32, s);
+        this._addCollider('custom', 1.35, w * 0.5, houseZ + d * 0.5 - 0.32, houseZ + d * 0.5 + 0.32, s);
 
-        // Furnish the real hollow interior on EVERY floor (Living Room + Kitchen on ground, Bedroom upstairs)!
-        this._buildFurnishedInterior(fl, w, d, y0, houseZ, s, floorH);
+        // Furnish the real hollow interior on EVERY floor with a distinct theme per building type!
+        const theme = bp.interiorTheme || (bp.form === 'castle' ? 'castle' : bp.form === 'apartment' ? 'apartment' : 'house');
+        this._buildFurnishedInterior(fl, w, d, y0, houseZ, s, floorH, theme, 'custom');
 
-        // Mullions & window bays across front facade (skip center doorway pillar)
+        // Architectural piers + clickable hinged casement windows across front facade!
         const bays = Math.max(3, Math.round(w / 3.2));
         for (let b = 0; b <= bays; b++) {
           const bx = -w * 0.5 + (b / bays) * w;
@@ -1072,21 +1346,53 @@ export class ArchitectureScene {
             this._addBlock(fl, 0.56, floorH, 0.52, bx, y0 + floorH * 0.5, houseZ + d * 0.5, this.primaryStoneMat);
           }
           if (b < bays) {
-            const cx = bx + w / (bays * 2);
+            const bayW = w / bays;
+            const cx = bx + bayW * 0.5;
             if (Math.abs(cx) > 1.3) {
-              this._addBlock(fl, w / bays - 0.6, 0.08, 0.16, cx, y0 + floorH * 0.52, houseZ + d * 0.5 - 0.06, this.ironMat);
-              this._addBlock(fl, 0.07, floorH - 1.3, 0.16, cx, y0 + floorH * 0.52, houseZ + d * 0.5 - 0.06, this.ironMat);
+              const winW = Math.max(1.1, bayW - 0.62);
+              const winH = floorH - 1.44;
+              const hingeLeft = cx < 0;
+              this._addOpenable(fl, {
+                study: 'custom',
+                kind: 'window',
+                label: 'casement window',
+                hingeX: hingeLeft ? cx - winW * 0.5 : cx + winW * 0.5,
+                hingeY: y0 + 0.7,
+                hingeZ: houseZ + d * 0.5 - 0.04,
+                w: winW,
+                h: winH,
+                d: 0.09,
+                leafOffsetX: hingeLeft ? winW * 0.5 : -winW * 0.5,
+                openAngle: hingeLeft ? -1.25 : 1.25,
+                isOpen: false,
+                isGlass: true,
+                frameMat: this.ironMat,
+                leafMat: this.glassMat,
+              });
             }
           }
         }
 
-        // Ground-floor open timber front door (swung 75° open inviting you inside!) + portico canopy
+        // Ground-floor clickable hinged timber front door (starts open so you can walk inside, click to close/open!)
         if (s === 0) {
-          const openDoor = new THREE.Group();
-          openDoor.position.set(-1.1, y0, houseZ + d * 0.5 + 0.05);
-          openDoor.rotation.y = -1.25;
-          this._addBlock(openDoor, 1.9, 2.8, 0.16, 0.95, 1.42, 0, this.woodMat);
-          fl.add(openDoor);
+          const frontDoor = this._addOpenable(fl, {
+            study: 'custom',
+            kind: 'door',
+            label: 'front door',
+            hingeX: -1.05,
+            hingeY: y0 + 0.02,
+            hingeZ: houseZ + d * 0.5 + 0.06,
+            w: 2.1,
+            h: 2.82,
+            d: 0.14,
+            leafOffsetX: 1.05,
+            openAngle: -1.32,
+            isOpen: true,
+            isGlass: false,
+            frameMat: this.ironMat,
+            leafMat: this.woodMat,
+          });
+          this._addCollider('custom', -1.35, 1.35, houseZ + d * 0.5 - 0.3, houseZ + d * 0.5 + 0.3, 0, frontDoor);
           this._addBlock(fl, 2.8, 0.16, 0.42, 0, y0 + 2.9, houseZ + d * 0.5 + 0.12, this.ironMat);
           // Portico canopy / storefront awning over front door
           const canopyW = bp.hasAwning ? w * 0.85 : 4.2;
@@ -1570,8 +1876,9 @@ export class ArchitectureScene {
     this.camera.fov = 66;
     this.camera.updateProjectionMatrix();
     // Place camera cleanly inside the open living room & kitchen at eye height (24mm interior lens)
-    const spawnZ = this.spec.typology === 'pavilion' ? -1.95 : 2.1;
-    this.camera.position.set(0, 2.65, spawnZ);
+    const spawnZ = this.spec.typology === 'pavilion' ? -1.95 : 1.55;
+    this.targetWalkY = 2.65;
+    this.camera.position.set(0, this.targetWalkY, spawnZ);
     this.walkYaw = 0;
     this.walkPitch = -0.07;
   }
@@ -1588,7 +1895,7 @@ export class ArchitectureScene {
     if (!this.walkMode) return;
     this.walkFloor = Math.max(0, Math.min(4, this.walkFloor + delta));
     const stepH = this.spec.blueprint?.form === 'apartment' ? 3.5 : 3.8;
-    this.camera.position.y = 2.85 + this.walkFloor * stepH;
+    this.targetWalkY = 2.85 + this.walkFloor * stepH;
   }
 
   setCameraMode(mode) {
@@ -1755,17 +2062,54 @@ export class ArchitectureScene {
       }
     }
 
+    // Smooth damped hinge animation for all interactive windows & doors
+    const hingeLerp = Math.min(1, dt * 8.5);
+    for (const op of this.interactiveOpenables) {
+      const target = op.isOpen ? op.openAngle : 0;
+      if (Math.abs(op.currentAngle - target) > 0.001) {
+        op.currentAngle += (target - op.currentAngle) * hingeLerp;
+        op.pivot.rotation.y = op.currentAngle;
+      }
+    }
+
     if (this.walkMode) {
-      const speed = 6.2 * dt;
+      const speed = 5.4 * dt;
       const forward = new THREE.Vector3(-Math.sin(this.walkYaw), 0, -Math.cos(this.walkYaw));
       const right = new THREE.Vector3(Math.cos(this.walkYaw), 0, -Math.sin(this.walkYaw));
-      if (this.walkKeys.KeyW || this.walkKeys.ArrowUp) this.camera.position.addScaledVector(forward, speed);
-      if (this.walkKeys.KeyS || this.walkKeys.ArrowDown) this.camera.position.addScaledVector(forward, -speed);
-      if (this.walkKeys.KeyA || this.walkKeys.ArrowLeft) this.camera.position.addScaledVector(right, -speed);
-      if (this.walkKeys.KeyD || this.walkKeys.ArrowRight) this.camera.position.addScaledVector(right, speed);
-      // Keep camera inside reasonable bounds so you never clip into empty void
-      this.camera.position.x = Math.max(-18, Math.min(18, this.camera.position.x));
-      this.camera.position.z = Math.max(-16, Math.min(20, this.camera.position.z));
+      const move = new THREE.Vector3();
+      if (this.walkKeys.KeyW || this.walkKeys.ArrowUp) move.add(forward);
+      if (this.walkKeys.KeyS || this.walkKeys.ArrowDown) move.sub(forward);
+      if (this.walkKeys.KeyA || this.walkKeys.ArrowLeft) move.sub(right);
+      if (this.walkKeys.KeyD || this.walkKeys.ArrowRight) move.add(right);
+
+      const activeStudy = this.spec.typology;
+      const radius = 0.42;
+      const hitsCollider = (nx, nz) => {
+        for (const c of this.walkColliders) {
+          if (c.study !== activeStudy || c.floor !== this.walkFloor) continue;
+          // Open doors & windows let you pass cleanly through!
+          if (c.openableRef && Math.abs(c.openableRef.currentAngle) > 0.65) continue;
+          if (nx + radius > c.minX && nx - radius < c.maxX && nz + radius > c.minZ && nz - radius < c.maxZ) {
+            return true;
+          }
+        }
+        return false;
+      };
+
+      const moving = move.lengthSq() > 0.0001;
+      if (moving) {
+        move.normalize().multiplyScalar(speed);
+        const nextX = Math.max(-18, Math.min(18, this.camera.position.x + move.x));
+        if (!hitsCollider(nextX, this.camera.position.z)) this.camera.position.x = nextX;
+        const nextZ = Math.max(-16, Math.min(20, this.camera.position.z + move.z));
+        if (!hitsCollider(this.camera.position.x, nextZ)) this.camera.position.z = nextZ;
+        this.walkPhase += dt * 7.8;
+      }
+
+      // Smooth human-scale eye-height & subtle natural stride bob
+      const strideBob = moving ? Math.sin(this.walkPhase) * 0.028 : 0;
+      this.camera.position.y += (this.targetWalkY + strideBob - this.camera.position.y) * Math.min(1, dt * 10);
+
       const lookTarget = this.camera.position.clone().add(
         new THREE.Vector3(
           -Math.sin(this.walkYaw) * Math.cos(this.walkPitch),

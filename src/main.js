@@ -44,13 +44,14 @@ hudRoot.innerHTML = `
       <div id="study-meta" style="margin-top:3px;font-size:11.5px;color:rgba(23,22,20,0.62);letter-spacing:0.01em;"></div>
     </div>
     <div style="display:flex;align-items:center;gap:18px;pointer-events:auto;">
+      <span id="interact-hint" style="font-size:11.5px;color:#6b675e;letter-spacing:0.01em;"></span>
       <button class="controls-trigger" id="btn-walk">Walk Inside</button>
       <button class="controls-trigger" id="btn-controls">Controls</button>
     </div>
   </header>
 
   <div class="walk-hud hidden" id="walk-hud">
-    <span>WASD / Arrows to walk · Drag to look</span>
+    <span>WASD / Arrows to walk · Drag to look · Click windows & doors</span>
     <button id="btn-floor-down">Floor ↓</button>
     <button id="btn-floor-up">Floor ↑</button>
     <button id="btn-exit-walk">Exit</button>
@@ -159,6 +160,11 @@ hudRoot.innerHTML = `
     </div>
   </aside>
 `;
+
+const interactHintEl = document.getElementById('interact-hint');
+scene.onInteractHint = (text) => {
+  if (interactHintEl) interactHintEl.textContent = text || '';
+};
 
 const els = {
   studyTitle: document.getElementById('study-title'),

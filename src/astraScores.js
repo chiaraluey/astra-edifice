@@ -261,9 +261,16 @@ export function interpretBriefLocally(brief) {
 
   let waterStyle = form === 'house' || form === 'castle' || form === 'apartment' ? 'none' : 'pool';
   if (/no water|dry|desert|mountain|cliff/.test(b)) waterStyle = 'none';
-  else if (/moat|island|surrounded|lake|floating|bridge|lagoon/.test(b)) waterStyle = 'moat';
+  else if (/moat|island|surrounded|lake|floating|bridge|lagoon|river|canal|ocean/.test(b)) waterStyle = 'moat';
   else if (/round pool|circular|rotunda|amphitheater|tower|fountain/.test(b)) waterStyle = 'circular';
-  else if (/pool|water|pond|reflecting|swimming/.test(b)) waterStyle = 'pool';
+  else if (/pool|water|pond|reflecting|swimming|stream|creek|beach|waterfall/.test(b)) waterStyle = 'pool';
+
+  // Distinct interior decor theme per building type & mood
+  let interiorTheme = 'pavilion';
+  if (form === 'castle' || /historic|medieval|manor|palace/.test(b)) interiorTheme = 'castle';
+  else if (form === 'apartment' || /loft|industrial|studio|penthouse|city|urban/.test(b)) interiorTheme = 'apartment';
+  else if (form === 'house' || /villa|cottage|cabin|home|bungalow|mansion|cozy|fireplace/.test(b)) interiorTheme = 'house';
+  else if (form === 'chapel' || form === 'dome' || /temple|sanctuary|cathedral|zen|spa|museum|gallery/.test(b)) interiorTheme = 'sanctuary';
 
   const hasBalcony = /balcony|balconies|terrace|veranda|porch|deck/.test(b);
   const hasFlowers = /flower|flowers|floral|bloom|blooms|rose|roses|lavender|tulip|planter|planters|flowerbox|vine|vines|ivy|botanical|garden/.test(b);
@@ -308,6 +315,7 @@ export function interpretBriefLocally(brief) {
     form,
     roofStyle,
     waterStyle,
+    interiorTheme,
     stories,
     width,
     depth,
