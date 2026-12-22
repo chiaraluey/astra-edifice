@@ -5,6 +5,13 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Water } from 'three/addons/objects/Water.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { DEFAULT_SPEC, MATERIALS } from './astraScores.js';
+import {
+  buildCommandBunker,
+  buildRadarTower,
+  buildHardenedHangar,
+  buildCoastalCasemate,
+  buildCustomMilitaryStructure,
+} from './militaryStructures.js';
 
 function easeOutCubic(t) {
   const x = Math.max(0, Math.min(1, t));
@@ -148,6 +155,11 @@ export class ArchitectureScene {
     this._buildSiteContext();
     this._buildSectionGuide();
 
+    this.radarDishes = [];
+    this.bunkerGroup = buildCommandBunker(this);
+    this.radarGroup = buildRadarTower(this);
+    this.hangarGroup = buildHardenedHangar(this);
+    this.casemateGroup = buildCoastalCasemate(this);
     this.pavilionGroup = this._buildWaterPavilion();
     this.galleryGroup = this._buildCantileverGallery();
     this.cloisterGroup = this._buildCourtyardCloister();
@@ -158,6 +170,10 @@ export class ArchitectureScene {
     this.customFloors = [];
     this.customWaterMeshes = [];
 
+    this.scene.add(this.bunkerGroup);
+    this.scene.add(this.radarGroup);
+    this.scene.add(this.hangarGroup);
+    this.scene.add(this.casemateGroup);
     this.scene.add(this.pavilionGroup);
     this.scene.add(this.galleryGroup);
     this.scene.add(this.cloisterGroup);
@@ -1223,6 +1239,11 @@ export class ArchitectureScene {
     this.customLouvers = [];
     this.customFloors = [];
 
+    if (['bunker', 'radar', 'hangar', 'casemate'].includes(bp.form)) {
+      buildCustomMilitaryStructure(this, bp);
+      return;
+    }
+
     const g = this.customGroup;
     const W = Math.max(10, Math.min(26, bp.width || 18));
     const D = Math.max(8, Math.min(22, bp.depth || 14));
@@ -1875,12 +1896,26 @@ export class ArchitectureScene {
     this.controls.enabled = false;
     this.camera.fov = 66;
     this.camera.updateProjectionMatrix();
-    // Place camera cleanly inside the open living room & kitchen at eye height (24mm interior lens)
-    const spawnZ = this.spec.typology === 'pavilion' ? -1.95 : 1.55;
-    this.targetWalkY = 2.65;
-    this.camera.position.set(0, this.targetWalkY, spawnZ);
+    const t = this.spec.typology;
+    if (t === 'bunker') {
+      this.targetWalkY = 2.65;
+      this.camera.position.set(0, this.targetWalkY, 2.2);
+    } else if (t === 'radar') {
+      this.targetWalkY = 14.95;
+      this.camera.position.set(0, this.targetWalkY, 3.1);
+    } else if (t === 'hangar') {
+      this.targetWalkY = 2.75;
+      this.camera.position.set(0, this.targetWalkY, 4.8);
+    } else if (t === 'casemate') {
+      this.targetWalkY = 4.25;
+      this.camera.position.set(0, this.targetWalkY, 1.4);
+    } else {
+      const spawnZ = t === 'pavilion' ? -1.95 : 1.55;
+      this.targetWalkY = 2.65;
+      this.camera.position.set(0, this.targetWalkY, spawnZ);
+    }
     this.walkYaw = 0;
-    this.walkPitch = -0.07;
+    this.walkPitch = -0.06;
   }
 
   exitWalkMode() {
@@ -1908,10 +1943,12 @@ export class ArchitectureScene {
       this.camera.position.set(30, 23, 30);
       this.controls.target.set(0, 4.0, 0);
     } else if (mode === 'orbit') {
-      const stories = this.targetSpec.blueprint?.stories || (this.targetSpec.typology === 'belvedere' ? 8 : 1);
-      const tall = stories >= 3;
-      this.camera.position.set(tall ? 29 : 22, tall ? 8.8 : 5.2, tall ? 40 : 29);
-      this.controls.target.set(0, tall ? 6.6 : 3.6, -1.2);
+      const t = this.targetSpec.typology;
+      const stories = this.targetSpec.blueprint?.stories || (t === 'radar' || t === 'belvedere' ? 8 : 1);
+      const tall = stories >= 3 || t === 'radar';
+      const wide = t === 'hangar' || t === 'casemate';
+      this.camera.position.set(tall ? 35 : wide ? 26 : 23, tall ? 13.5 : wide ? 7.2 : 6.0, tall ? 52 : wide ? 35 : 30);
+      this.controls.target.set(0, tall ? 10.2 : 3.8, -1.2);
     }
     this.controls.update();
   }
@@ -1982,11 +2019,19 @@ export class ArchitectureScene {
     const isDarkMat = this.materialPalette.uiTheme === 'dark';
     this.sunLight.intensity = isDarkMat ? 1.5 : 1.9 + Math.sin(normDay * Math.PI) * 2.0;
 
+    this.bunkerGroup.visible = this.spec.typology === 'bunker';
+    this.radarGroup.visible = this.spec.typology === 'radar';
+    this.hangarGroup.visible = this.spec.typology === 'hangar';
+    this.casemateGroup.visible = this.spec.typology === 'casemate';
     this.pavilionGroup.visible = this.spec.typology === 'pavilion';
     this.galleryGroup.visible = this.spec.typology === 'gallery';
     this.cloisterGroup.visible = this.spec.typology === 'cloister';
     this.belvedereGroup.visible = this.spec.typology === 'belvedere';
     this.customGroup.visible = this.spec.typology === 'custom';
+
+    for (const dish of this.radarDishes) {
+      dish.rotation.y += dt * 0.65;
+    }
 
     const energy = audioFeatures?.energy || 0;
     const bass = audioFeatures?.bass || 0;

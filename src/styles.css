@@ -278,6 +278,133 @@ body {
   border-bottom-color: var(--ink);
 }
 
+/* Crisp flat architectural Engineering Research Spec Sheet (left rail) */
+.research-panel {
+  position: fixed;
+  top: 48px;
+  left: 0;
+  bottom: 52px;
+  width: 272px;
+  padding: 18px 18px 16px;
+  background: var(--paper);
+  border-right: 1px solid var(--rule);
+  color: var(--ink);
+  pointer-events: auto;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+  z-index: 4;
+}
+
+.research-panel.collapsed {
+  transform: translateX(-280px);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rp-code {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+}
+
+.rp-class {
+  font-family: 'Instrument Serif', Georgia, serif;
+  font-size: 19px;
+  line-height: 1.15;
+  color: var(--ink);
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.rp-grid {
+  display: grid;
+  grid-template-columns: 74px 1fr;
+  gap: 6px 10px;
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.rp-grid dt {
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding-top: 1px;
+}
+
+.rp-grid dd {
+  margin: 0;
+  color: var(--ink);
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  font-size: 11px;
+}
+
+.rp-sub {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+
+.rp-zones {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--ink);
+}
+
+.rp-zones li::before {
+  content: '— ';
+  color: var(--ink-soft);
+}
+
+.rp-notes {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.48;
+  color: var(--ink-soft);
+}
+
+.rp-tools {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.rp-btn {
+  appearance: none;
+  border: 1px solid var(--rule);
+  background: var(--paper-alt);
+  color: var(--ink);
+  font-family: 'Inter', sans-serif;
+  font-size: 11.5px;
+  padding: 7px 8px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.rp-btn:hover,
+.rp-btn.active {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+
 /* Crisp flat architectural Controls sheet (closed by default) */
 .drawer {
   position: fixed;

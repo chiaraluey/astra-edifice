@@ -40,18 +40,39 @@ hudRoot.innerHTML = `
   <header class="gallery-top">
     <div class="wordmark">
       <h1>Edifice</h1>
-      <p id="study-title">Reflecting Water Pavilion</p>
+      <p id="study-title">FORT-01 — Reinforced Command Bunker</p>
       <div id="study-meta" style="margin-top:3px;font-size:11.5px;color:rgba(23,22,20,0.62);letter-spacing:0.01em;"></div>
     </div>
     <div style="display:flex;align-items:center;gap:18px;pointer-events:auto;">
       <span id="interact-hint" style="font-size:11.5px;color:#6b675e;letter-spacing:0.01em;"></span>
+      <button class="controls-trigger active" id="btn-spec">Spec Sheet</button>
       <button class="controls-trigger" id="btn-walk">Walk Inside</button>
       <button class="controls-trigger" id="btn-controls">Controls</button>
     </div>
   </header>
 
+  <aside class="research-panel" id="research-panel">
+    <div class="rp-code" id="rp-code">FORT-01 // C3I-BUNKER</div>
+    <div class="rp-class" id="rp-class">Hardened Command &amp; Control</div>
+    <dl class="rp-grid">
+      <dt>Concrete</dt><dd id="rp-concrete">C50/60 Fiber-Reinforced</dd>
+      <dt>Section</dt><dd id="rp-wall">1.85 m sloped + 2.4 m roof</dd>
+      <dt>Blast Load</dt><dd id="rp-blast">350 kPa peak overpressure</dd>
+      <dt>Footprint</dt><dd id="rp-footprint">22.4 m × 14.8 m</dd>
+      <dt>Elevation</dt><dd id="rp-elev">6.4 m above grade</dd>
+    </dl>
+    <div class="rp-sub">Interior Zones</div>
+    <ul class="rp-zones" id="rp-zones"></ul>
+    <div class="rp-sub">Engineering Notes</div>
+    <p class="rp-notes" id="rp-notes"></p>
+    <div class="rp-tools">
+      <button class="rp-btn" id="rp-btn-section">Section Cut</button>
+      <button class="rp-btn" id="rp-btn-explode">Explode Layers</button>
+    </div>
+  </aside>
+
   <div class="walk-hud hidden" id="walk-hud">
-    <span>WASD / Arrows to walk · Drag to look · Click windows & doors</span>
+    <span>WASD / Arrows to walk · Drag to look · Click blast doors &amp; shutters</span>
     <button id="btn-floor-down">Floor ↓</button>
     <button id="btn-floor-up">Floor ↑</button>
     <button id="btn-exit-walk">Exit</button>
@@ -62,7 +83,7 @@ hudRoot.innerHTML = `
       <input
         type="text"
         id="quick-prompt"
-        placeholder="Describe a structure — e.g. glass dome over a round pool, brutalist chapel with arches…"
+        placeholder="Describe a military structure — e.g. underground command bunker with helipad & radar, coastal naval drydock…"
         autocomplete="off"
       />
       <button type="submit" id="btn-quick-build">Build</button>
@@ -223,6 +244,22 @@ function applySpecToUI(spec) {
   els.slCant.value = spec.roofCantilever;
   els.slLouver.value = spec.louverAngle;
 
+  // Populate engineering research spec sheet
+  const r = spec.research || DEFAULT_SPEC.research;
+  const setText = (id, val) => { const n = document.getElementById(id); if (n) n.textContent = val || ''; };
+  setText('rp-code', r.designation);
+  setText('rp-class', r.classification);
+  setText('rp-concrete', r.concreteGrade);
+  setText('rp-wall', r.wallThickness);
+  setText('rp-blast', r.blastRating);
+  setText('rp-footprint', r.footprint);
+  setText('rp-elev', r.elevation);
+  setText('rp-notes', r.researchNotes);
+  const zonesEl = document.getElementById('rp-zones');
+  if (zonesEl) {
+    zonesEl.innerHTML = (r.interiorZones || []).map((z) => `<li>${z}</li>`).join('');
+  }
+
   els.studyTabs.querySelectorAll('button').forEach((b) => {
     b.classList.toggle('active', b.dataset.study === spec.typology);
   });
@@ -249,6 +286,11 @@ function setWalkUI(active) {
   els.walkHud.classList.toggle('hidden', !active);
   els.btnWalk.textContent = active ? 'Exit Walk' : 'Walk Inside';
   els.btnWalk.classList.toggle('active', active);
+  const rp = document.getElementById('research-panel');
+  if (rp && active) {
+    rp.classList.add('collapsed');
+    document.getElementById('btn-spec')?.classList.remove('active');
+  }
 }
 
 els.btnWalk.addEventListener('click', () => {
@@ -440,6 +482,35 @@ window.addEventListener('keydown', (e) => {
     scene.setExplode(next);
   }
 });
+
+// Research Spec Sheet toggle & quick Section / Explode tools
+const researchPanel = document.getElementById('research-panel');
+const btnSpec = document.getElementById('btn-spec');
+const rpBtnSection = document.getElementById('rp-btn-section');
+const rpBtnExplode = document.getElementById('rp-btn-explode');
+
+if (btnSpec && researchPanel) {
+  btnSpec.addEventListener('click', () => {
+    const collapsed = researchPanel.classList.toggle('collapsed');
+    btnSpec.classList.toggle('active', !collapsed);
+  });
+}
+if (rpBtnSection) {
+  rpBtnSection.addEventListener('click', () => {
+    const next = scene.targetSection > 0.1 ? 0 : 0.48;
+    els.slSection.value = next;
+    scene.setSectionCut(next);
+    rpBtnSection.classList.toggle('active', next > 0.1);
+  });
+}
+if (rpBtnExplode) {
+  rpBtnExplode.addEventListener('click', () => {
+    const next = scene.targetExplode > 0.2 ? 0 : 0.82;
+    els.slExplode.value = next;
+    scene.setExplode(next);
+    rpBtnExplode.classList.toggle('active', next > 0.2);
+  });
+}
 
 applySpecToUI(ARCHITECTURAL_STUDIES[0].spec);
 syncStatus();
